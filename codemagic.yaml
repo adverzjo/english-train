@@ -1,0 +1,33 @@
+# Codemagic: compila English Train senza firma e crea un .ipa da installare con Sideloadly.
+# Questo file va nella cartella principale del repository, accanto a EnglishTrain.xcodeproj.
+workflows:
+  ios-sideloadly:
+    name: iOS – IPA per Sideloadly
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    scripts:
+      - name: Versione di Xcode
+        script: xcodebuild -version
+      - name: Compila l'app (senza firma, la firma la fa Sideloadly)
+        script: |
+          set -o pipefail
+          xcodebuild \
+            -project EnglishTrain.xcodeproj \
+            -target EnglishTrain \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$CM_BUILD_DIR/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee xcodebuild.log
+      - name: Crea il file .ipa
+        script: |
+          mkdir -p Payload
+          cp -R "$CM_BUILD_DIR/build/Release-iphoneos/EnglishTrain.app" Payload/
+          zip -qr EnglishTrain.ipa Payload
+    artifacts:
+      - EnglishTrain.ipa
+      - xcodebuild.log

@@ -1,0 +1,127 @@
+import SwiftUI
+import SwiftData
+
+enum AppTab: Hashable {
+    case today, lexicon, listening, journey
+}
+
+/// Le schermate che si aprono a tutto schermo sopra le schede.
+enum ActiveScreen: Identifiable, Equatable {
+    case word(String, autoplay: Bool)
+    case fillBlank
+    case writeSentence
+    case listening
+    case shadowing
+
+    var id: String {
+        switch self {
+        case .word(let term, _): "word-\(term)"
+        case .fillBlank: "fillBlank"
+        case .writeSentence: "writeSentence"
+        case .listening: "listening"
+        case .shadowing: "shadowing"
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @Query private var profiles: [UserProfile]
+    @Query private var words: [Word]
+    @State private var notifications = NotificationManager.shared
+    @State private var tab: AppTab = .today
+    @State private var screen: ActiveScreen?
+
+    var body: some View {
+        Group {
+            if let profile = profiles.first {
+                if profile.placementDone {
+                    MainTabs(profile: profile, tab: $tab, screen: $screen)
+                } else {
+                    OnboardingFlow(profile: profile)
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .task {
+            SeedData.seedIfNeeded(context)
+            handle(notifications.pendingAction)
+        }
+        .onChange(of: notifications.pendingAction) { _, action in
+            handle(action)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await refreshNotifications() } }
+        }
+    }
+
+    /// Risponde alle azioni rapide della notifica.
+    private func handle(_ pending: NotificationManager.PendingAction?) {
+        guard let pending, let profile = profiles.first, profile.placementDone else { return }
+        notifications.pendingAction = nil
+        switch pending.action {
+        case .open:
+            tab = .today
+            screen = .word(pending.term, autoplay: false)
+        case .listen:
+            tab = .today
+            screen = .word(pending.term, autoplay: true)
+        case .practice:
+            tab = .today
+            screen = .fillBlank
+        case .known:
+            if let word = words.first(where: { $0.term == pending.term }) {
+                word.isKnown = true
+                profile.wordsLearned += 1
+            }
+            Task { await refreshNotifications() }
+        }
+    }
+
+    /// Rinnova la coda delle notifiche (14 giorni), togliendo le parole già note.
+    private func refreshNotifications() async {
+        guard let profile = profiles.first, profile.placementDone else { return }
+        let upcoming = WordOfDay.upcoming(days: 14, words: words, level: profile.level)
+        await NotificationManager.shared.scheduleWordOfDay(words: upcoming, hour: profile.notificationHour,
+                                                          minute: profile.notificationMinute)
+    }
+}
+
+struct MainTabs: View {
+    @Bindable var profile: UserProfile
+    @Binding var tab: AppTab
+    @Binding var screen: ActiveScreen?
+
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("Oggi", systemImage: "house", value: AppTab.today) {
+                HomeView(profile: profile, screen: $screen)
+            }
+            Tab("Lessico", systemImage: "book.closed", value: AppTab.lexicon) {
+                LexiconView(profile: profile, screen: $screen)
+            }
+            Tab("Ascolto", systemImage: "headphones", value: AppTab.listening) {
+                ListeningHubView(profile: profile, screen: $screen)
+            }
+            Tab("Progressi", systemImage: "chart.bar", value: AppTab.journey) {
+                JourneyView(profile: profile)
+            }
+        }
+        .fullScreenCover(item: $screen) { screen in
+            switch screen {
+            case .word(let term, let autoplay):
+                WordDetailView(term: term, profile: profile, autoplay: autoplay)
+            case .fillBlank:
+                FillBlankExerciseView(profile: profile)
+            case .writeSentence:
+                WriteSentenceView(profile: profile)
+            case .listening:
+                ListeningView(profile: profile)
+            case .shadowing:
+                ShadowingView(profile: profile)
+            }
+        }
+    }
+}
