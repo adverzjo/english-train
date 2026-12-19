@@ -181,6 +181,7 @@
 				VERSIONING_SYSTEM = "apple-generic";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "English Train";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "English Train usa il microfono per registrare la tua voce durante lo shadowing.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "English Train trascrive quello che dici per confrontarlo con la frase originale.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -210,6 +211,7 @@
 				VERSIONING_SYSTEM = "apple-generic";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "English Train";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "English Train usa il microfono per registrare la tua voce durante lo shadowing.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "English Train trascrive quello che dici per confrontarlo con la frase originale.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

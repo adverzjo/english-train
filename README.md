@@ -47,6 +47,17 @@ Le schermate parlano con il protocollo `AIService` (`Services/AIService.swift`).
 
 L'icona in `Assets.xcassets/AppIcon.appiconset` è l'immagine di riferimento, ritagliata e senza trasparenza. Prima di pubblicare sullo store va sostituita con la versione semplificata e vettoriale.
 
+## TestFlight con GitHub Actions (come per Quieta)
+
+1. Nel repository vai su **Settings → Secrets and variables → Actions** e aggiungi gli stessi segreti di quieta-ios:
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_API_KEY_P8`, `DISTRIBUTION_CERTIFICATE_P12`, `DISTRIBUTION_CERTIFICATE_PASSWORD`.
+2. Vai su **Actions → Release to TestFlight → Run workflow**.
+3. Dopo l'elaborazione di Apple, l'app compare nell'app TestFlight sull'iPhone.
+
+Il profilo di distribuzione per `com.adverzjo.englishtrain` viene creato da solo. A ogni push parte anche **App build (simulator)**, un controllo che il codice compili.
+
+Codemagic (`codemagic.yaml`) resta come alternativa.
+
 ## TestFlight (con l'Apple Developer Program)
 
 1. Iscriviti all'Apple Developer Program su developer.apple.com.
