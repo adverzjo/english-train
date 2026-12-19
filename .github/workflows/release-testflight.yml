@@ -30,6 +30,22 @@ jobs:
       - name: Xcode version
         run: xcodebuild -version
 
+      - name: Check secrets
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+          DISTRIBUTION_CERTIFICATE_P12: ${{ secrets.DISTRIBUTION_CERTIFICATE_P12 }}
+          DISTRIBUTION_CERTIFICATE_PASSWORD: ${{ secrets.DISTRIBUTION_CERTIFICATE_PASSWORD }}
+        run: |
+          missing=0
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 DISTRIBUTION_CERTIFICATE_P12 DISTRIBUTION_CERTIFICATE_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Manca il segreto $name (controlla il nome esatto)"; missing=1; fi
+          done
+          echo "Lunghezza DISTRIBUTION_CERTIFICATE_P12: ${#DISTRIBUTION_CERTIFICATE_P12} caratteri (atteso: 4304)"
+          exit $missing
+
       - name: Install signing certificate
         env:
           DISTRIBUTION_CERTIFICATE_P12: ${{ secrets.DISTRIBUTION_CERTIFICATE_P12 }}
