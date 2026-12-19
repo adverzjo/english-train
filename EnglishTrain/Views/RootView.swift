@@ -12,6 +12,7 @@ enum ActiveScreen: Identifiable, Equatable {
     case writeSentence
     case listening
     case shadowing
+    case cloze
 
     var id: String {
         switch self {
@@ -20,6 +21,7 @@ enum ActiveScreen: Identifiable, Equatable {
         case .writeSentence: "writeSentence"
         case .listening: "listening"
         case .shadowing: "shadowing"
+        case .cloze: "cloze"
         }
     }
 }
@@ -121,6 +123,8 @@ struct MainTabs: View {
                 ListeningView(profile: profile)
             case .shadowing:
                 ShadowingView(profile: profile)
+            case .cloze:
+                ClozeView(profile: profile, source: .tatoeba)
             }
         }
     }

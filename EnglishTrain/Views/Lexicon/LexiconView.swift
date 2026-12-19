@@ -23,6 +23,7 @@ struct LexiconView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(Color.etNavy)
                     }
+                    .listRowBackground(Color.white)
                 }
                 wordSection("Da ripassare oggi", due, empty: "Nessuna parola da ripassare: ottimo!")
                 wordSection("In studio", learning, empty: "Le parole che incontri negli esercizi finiscono qui.")
@@ -41,6 +42,7 @@ struct LexiconView: View {
                 Text(empty)
                     .font(.system(size: 14))
                     .foregroundStyle(Color.etMuted)
+                    .listRowBackground(Color.white)
             } else {
                 ForEach(list) { word in
                     Button {
@@ -59,6 +61,7 @@ struct LexiconView: View {
                             Chip(text: word.level.code)
                         }
                     }
+                    .listRowBackground(Color.white)
                 }
             }
         }

@@ -99,7 +99,13 @@ enum SampleContent {
         .init(level: .c1, area: "Congiuntivo e would rather", prompt: "I'd rather you ___ smoke in here.", options: ["didn't", "don't", "won't", "not"], correctIndex: 0),
         .init(level: .c2, area: "Lessico avanzato", prompt: "The minister's speech was full of ___ promises that nobody believed.", options: ["hollow", "hallowed", "harrowed", "hollowed"], correctIndex: 0),
         .init(level: .c2, area: "Inversione", prompt: "Not until the results were published ___ the scale of the problem.", options: ["did we realise", "we realised", "had we realise", "we did realise"], correctIndex: 0),
-        .init(level: .c2, area: "Lessico avanzato", prompt: "She has a ___ for languages: she picked up Japanese in a year.", options: ["flair", "flare", "flavour", "fluke"], correctIndex: 0)
+        .init(level: .c2, area: "Lessico avanzato", prompt: "She has a ___ for languages: she picked up Japanese in a year.", options: ["flair", "flare", "flavour", "fluke"], correctIndex: 0),
+        .init(level: .b2, area: "Congiuntivo e wish", prompt: "I wish I ___ more time to study.", options: ["had", "have", "would have", "having"], correctIndex: 0),
+        .init(level: .b2, area: "Gerundio e infinito", prompt: "He denied ___ the window.", options: ["breaking", "to break", "break", "that broke"], correctIndex: 0),
+        .init(level: .c1, area: "Periodo ipotetico", prompt: "Had I known about the delay, I ___ earlier.", options: ["would have left", "would leave", "had left", "will leave"], correctIndex: 0),
+        .init(level: .c1, area: "Congiuntivo e would rather", prompt: "It's high time we ___ a decision.", options: ["made", "make", "will make", "have made"], correctIndex: 0),
+        .init(level: .c2, area: "Lessico avanzato", prompt: "The negotiations reached an ___ and were suspended.", options: ["impasse", "impulse", "impetus", "implant"], correctIndex: 0),
+        .init(level: .c2, area: "Inversione", prompt: "Scarcely ___ the stage when the lights went out.", options: ["had she stepped onto", "she had stepped onto", "did she stepped onto", "she stepped onto"], correctIndex: 0)
     ]
 
     // MARK: Shadowing (frasi di riserva, se Tatoeba non risponde)
@@ -147,6 +153,8 @@ enum SampleContent {
         let accent: String
         let topic: String
         let questions: [ListeningQuestion]
+        /// Pezzo di trascrizione per l'esercizio "Completa il testo".
+        var transcript: [ClozeLine] = []
     }
 }
 

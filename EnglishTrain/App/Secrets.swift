@@ -3,7 +3,9 @@ import Foundation
 /// Chiavi per i contenuti dinamici dell'ascolto (video YouTube + domande generate da Gemini).
 /// Pronuncia delle parole e frasi dello shadowing funzionano anche senza chiavi.
 ///
-/// ATTENZIONE: per i test va bene tenerle qui, ma una chiave dentro l'app si può estrarre.
+/// Non scriverle qui: il workflow "Release to TestFlight" le inserisce durante la build
+/// dai segreti GEMINI_API_KEY e YOUTUBE_API_KEY del repository, così non finiscono su GitHub.
+/// ATTENZIONE: una chiave dentro l'app si può comunque estrarre.
 /// Prima di pubblicare sullo store spostale su un backend (o su Firebase AI Logic con App Check).
 enum Secrets {
     /// Chiave Gemini: aistudio.google.com → Get API key.

@@ -28,6 +28,20 @@ struct JourneyView: View {
                 .padding(.top, 8)
 
                 ticket
+                Menu {
+                    Picker("Livello", selection: Binding(get: { profile.level }, set: { newLevel in
+                        profile.level = newLevel
+                        profile.progressInLevel = 0
+                    })) {
+                        ForEach(CEFRLevel.allCases) { level in
+                            Text("\(level.code) · \(level.city)").tag(level)
+                        }
+                    }
+                } label: {
+                    Label("Il livello non ti torna? Cambialo", systemImage: "slider.horizontal.3")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Color.etNavy)
+                }
                 weekRow
                 JourneyMap(level: profile.level, progress: profile.progressInLevel)
                     .frame(height: 440)

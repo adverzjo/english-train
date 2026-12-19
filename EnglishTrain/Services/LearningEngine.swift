@@ -114,7 +114,7 @@ enum ExerciseFactory {
 
 /// Parte da B1: se rispondi bene sale di livello, se sbagli scende.
 struct PlacementEngine {
-    let totalQuestions = 12
+    let totalQuestions = 15
     private(set) var currentLevel: CEFRLevel = .b1
     private(set) var asked: [UUID] = []
     struct Result {
@@ -145,14 +145,21 @@ struct PlacementEngine {
         }
     }
 
-    /// Il livello più alto in cui hai risposto bene ad almeno metà delle domande.
+    /// Sali livello per livello: un livello conta come superato con almeno 2 risposte e 2/3 giuste.
+    /// Ti fermi al primo livello non superato, così una risposta indovinata in alto non basta.
     var estimatedLevel: CEFRLevel {
         var best: CEFRLevel = .a1
+        let lowestAsked = results.map(\.level).min() ?? .a1
         for level in CEFRLevel.allCases {
             let answers = results.filter { $0.level == level }
-            guard !answers.isEmpty else { continue }
-            let rate = Double(answers.filter { $0.correct }.count) / Double(answers.count)
-            if rate >= 0.5 { best = max(best, level) }
+            if answers.isEmpty {
+                // Livelli sotto il punto di partenza: superati se il test non è mai sceso fin lì.
+                if level < lowestAsked { best = level; continue }
+                break
+            }
+            let correct = answers.filter { $0.correct }.count
+            let passed = answers.count >= 2 && Double(correct) / Double(answers.count) >= 0.66
+            if passed { best = level } else { break }
         }
         return best
     }

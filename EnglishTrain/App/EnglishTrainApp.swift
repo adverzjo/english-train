@@ -11,6 +11,7 @@ struct EnglishTrainApp: App {
         WindowGroup {
             RootView()
                 .tint(.etNavy)
+                .preferredColorScheme(.light)
         }
         .modelContainer(for: [Word.self, UserProfile.self])
     }

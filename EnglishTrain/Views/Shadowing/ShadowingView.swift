@@ -35,6 +35,9 @@ struct ShadowingView: View {
             } else if let sentence {
                 sentenceCard(sentence)
 
+                if player.failed {
+                    MissingAudioNote(text: "Non riesco a scaricare l’audio di questa frase. Controlla la connessione o passa alla prossima.")
+                }
                 if sentence.audioURL == nil {
                     MissingAudioNote(text: "Sei offline: questa frase non ha l’audio originale. Leggila ad alta voce e registrati lo stesso.")
                 }
@@ -154,11 +157,17 @@ struct ShadowingView: View {
                 Button {
                     player.play(url: sentence.audioURL, rate: slow ? 0.75 : 1)
                 } label: {
-                    Image(systemName: "play.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(.white)
-                        .frame(width: 76, height: 48)
-                        .background(Color.etNavy, in: Capsule())
+                    ZStack {
+                        if player.isLoading {
+                            ProgressView().tint(.white)
+                        } else {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 20))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 76, height: 48)
+                    .background(Color.etNavy, in: Capsule())
                 }
                 .accessibilityLabel("Ascolta l’originale")
                 .disabled(sentence.audioURL == nil)

@@ -3,32 +3,62 @@ import Foundation
 import Observation
 import Speech
 
-/// Riproduce audio di persone reali, sia online (Tatoeba, Wikimedia) sia la registrazione dell'utente.
-/// Niente voci sintetiche.
+/// Riproduce audio di persone reali (Tatoeba, Wikimedia) e la registrazione dell'utente.
+/// I file online vengono prima scaricati: alcuni server non li inviano in un formato che iOS legge in streaming.
 @MainActor
 @Observable
 final class AudioPlayer {
-    private var player: AVPlayer?
+    private var player: AVAudioPlayer?
+    var isLoading = false
+    var failed = false
 
+    private static var cache: [URL: URL] = [:]
+
+    /// Restituisce false solo se manca l'indirizzo; il resto avviene in sottofondo.
     @discardableResult
     func play(url: URL?, rate: Float = 1) -> Bool {
         guard let url else { return false }
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
-            try session.setActive(true)
-        } catch {
-            return false
-        }
-        let item = AVPlayerItem(url: url)
-        item.audioTimePitchAlgorithm = .timeDomain
-        let player = AVPlayer(playerItem: item)
-        self.player = player
-        player.playImmediately(atRate: rate)
+        Task { await playNow(url: url, rate: rate) }
         return true
     }
 
-    func stop() { player?.pause() }
+    func playNow(url: URL, rate: Float = 1) async {
+        failed = false
+        do {
+            let local = try await localFile(for: url)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            try session.setActive(true)
+            let newPlayer = try AVAudioPlayer(contentsOf: local)
+            newPlayer.enableRate = true
+            newPlayer.rate = rate
+            newPlayer.prepareToPlay()
+            newPlayer.play()
+            player = newPlayer
+        } catch {
+            failed = true
+        }
+    }
+
+    private func localFile(for url: URL) async throws -> URL {
+        if url.isFileURL { return url }
+        if let cached = Self.cache[url], FileManager.default.fileExists(atPath: cached.path) { return cached }
+        isLoading = true
+        defer { isLoading = false }
+        let (temporary, response) = try await URLSession.shared.download(from: url)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension(ext)
+        try FileManager.default.moveItem(at: temporary, to: destination)
+        Self.cache[url] = destination
+        return destination
+    }
+
+    func stop() { player?.stop() }
 }
 
 /// Registra la voce durante lo shadowing e la trascrive con il riconoscimento vocale di iOS.

@@ -26,7 +26,7 @@ Il video del giorno e le sue domande restano in memoria per tutta la giornata, e
 
 ## Le due chiavi per i video
 
-Apri `EnglishTrain/App/Secrets.swift` e incolla:
+Aggiungile come segreti del repository (`GEMINI_API_KEY` e `YOUTUBE_API_KEY`): il workflow le inserisce nell'app durante la build. Dove trovarle:
 
 1. **Gemini**: su aistudio.google.com → *Get API key*.
 2. **YouTube Data API v3**: su console.cloud.google.com crea un progetto, attiva *YouTube Data API v3*, poi *Credenziali → Crea chiave API*. Limitala alle app iOS con il tuo Bundle ID.

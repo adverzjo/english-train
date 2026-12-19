@@ -16,8 +16,14 @@ struct ListeningHubView: View {
                     .padding(.top, 8)
                 HubCard(icon: "play.rectangle.fill", tint: .etRedTint, iconColor: .etRedDark,
                         title: "Video del giorno",
-                        detail: "Un video YouTube del tuo livello con domande di comprensione.",
+                        detail: Secrets.hasListeningKeys
+                            ? "Un video YouTube del tuo livello con domande e testo da completare."
+                            : "Da attivare: servono le chiavi di YouTube e Gemini nei segreti del repository.",
                         done: profile.isDone(.listening)) { screen = .listening }
+                HubCard(icon: "text.badge.plus", tint: .etNavyTint, iconColor: .etNavy,
+                        title: "Completa il testo",
+                        detail: "Ascolti frasi registrate da persone reali e scrivi le parole che mancano.",
+                        done: false) { screen = .cloze }
                 HubCard(icon: "waveform", tint: .etGreenTint, iconColor: .etGreenDark,
                         title: "Shadowing",
                         detail: "Ascolta una frase di una persona reale e ripetila insieme a lei.",
@@ -87,10 +93,14 @@ struct ListeningView: View {
     @State private var finished = false
     @State private var seekRequest: SeekRequest?
     @State private var shuffledOptions: [String] = []
+    @State private var showCloze = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let item {
+            if let item, showCloze {
+                ClozeView(profile: profile, source: .video(item)) { dismiss() }
+                    .padding(-20)
+            } else if let item {
                 session(item)
             } else if let loadError {
                 SessionHeader(progress: 0, counter: "") { dismiss() }
@@ -137,9 +147,16 @@ struct ListeningView: View {
             if !item.topic.isEmpty { Chip(text: item.topic, background: .white, foreground: .etMuted) }
         }
 
-        if finished {
+        if showCloze {
+            EmptyView()
+        } else if finished {
             SessionSummary(title: "Ascolto completato",
                            detail: "\(correctCount) risposte giuste su \(item.questions.count)") { dismiss() }
+            if !item.transcript.isEmpty {
+                Button("Ora completa la trascrizione") { showCloze = true }
+                    .buttonStyle(OutlineButtonStyle(color: .etNavy))
+                    .frame(maxWidth: .infinity)
+            }
         } else if let question {
             Text(question.prompt)
                 .font(.etTitle(22))

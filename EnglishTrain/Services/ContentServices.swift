@@ -169,6 +169,12 @@ enum ListeningProvider {
         var accent: String
         var topic: String
         var questions: [Question]
+        var transcript: [Line]?
+
+        struct Line: Codable {
+            var text: String
+            var start: Double
+        }
 
         struct Question: Codable {
             var prompt: String
@@ -184,13 +190,14 @@ enum ListeningProvider {
         let isSuitable: Bool?
         enum CodingKeys: String, CodingKey {
             case isSuitable = "suitable"
-            case level, accent, topic, title, questions
+            case level, accent, topic, title, questions, transcript
         }
         let level: String?
         let accent: String?
         let topic: String?
         let title: String?
         let questions: [DTO.Question]?
+        let transcript: [DTO.Line]?
     }
 
     private static let usedKey = "listening-used-videos"
@@ -219,7 +226,8 @@ enum ListeningProvider {
                   let questions = analysis.questions?.filter(isValid), questions.count >= 2 else { continue }
             let dto = DTO(videoID: video.id, title: analysis.title ?? video.title,
                           level: analysis.level ?? level.code, accent: analysis.accent ?? "",
-                          topic: analysis.topic ?? "", questions: Array(questions.prefix(5)))
+                          topic: analysis.topic ?? "", questions: Array(questions.prefix(5)),
+                          transcript: analysis.transcript?.filter { !$0.text.isEmpty && $0.start >= 0 })
             used.insert(video.id)
             UserDefaults.standard.set(Array(used), forKey: usedKey)
             if let data = try? JSONEncoder().encode(dto) { UserDefaults.standard.set(data, forKey: cacheKey) }
@@ -239,6 +247,9 @@ enum ListeningProvider {
             questions: dto.questions.map {
                 SampleContent.ListeningQuestion(prompt: $0.prompt, translation: $0.translation, options: $0.options,
                                                 correctIndex: $0.correctIndex, timestamp: $0.timestamp)
+            },
+            transcript: (dto.transcript ?? []).prefix(8).map {
+                ClozeLine(text: $0.text, audioURL: nil, start: $0.start, credit: nil)
             })
     }
 
@@ -253,9 +264,12 @@ enum ListeningProvider {
         You are an English teacher for Italian learners. Watch this YouTube video and return ONLY JSON with this shape:
         {"suitable": true, "level": "B1", "accent": "UK", "topic": "short topic in Italian", "title": "short English title",
          "questions": [{"prompt": "question in English", "translation": "Italian translation of the question",
-                        "options": ["option", "option", "option"], "correctIndex": 0, "timestamp": 84}]}
+                        "options": ["option", "option", "option"], "correctIndex": 0, "timestamp": 84}],
+         "transcript": [{"text": "exact words spoken in this sentence", "start": 31.5}]}
         Rules: write 3 to 5 multiple-choice comprehension questions that can only be answered by listening to the video.
         Each question has exactly 3 short options and one correct answer. "timestamp" is the second of the video where the answer is said.
+        "transcript" is an exact, word-for-word transcription of one continuous 45 to 90 second part of the video,
+        split into 4 to 8 items of one sentence each, with the second where each sentence starts. Do not paraphrase.
         "level" is the CEFR level of the spoken English (A1, A2, B1, B2, C1 or C2). "accent" is one of UK, US, AU, IE, CA, Other.
         Set "suitable" to false if the video has little spoken English, is not appropriate for learners,
         or its level is more than one step away from \(level.code).
