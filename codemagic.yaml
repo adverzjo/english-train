@@ -47,7 +47,7 @@ workflows:
       vars:
         XCODE_PROJECT: "EnglishTrain.xcodeproj"
         XCODE_SCHEME: "EnglishTrain"
-        APP_STORE_APPLE_ID: 0   # <<< Apple ID numerico dell'app, in App Store Connect → Informazioni app >>>
+        APP_STORE_APPLE_ID: 6849572671   # Apple ID numerico dell'app (App Store Connect → Informazioni app)
       xcode: latest
     scripts:
       - name: Imposta i profili di firma

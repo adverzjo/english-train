@@ -54,5 +54,5 @@ L'icona in `Assets.xcassets/AppIcon.appiconset` è l'immagine di riferimento, ri
 3. Su App Store Connect → App → **+ Nuova app**: nome English Train, Bundle ID `com.adverzjo.englishtrain`. In *Informazioni app* copia l'**Apple ID** numerico.
 4. App Store Connect → Utenti e accessi → Integrazioni → App Store Connect API → **+**, accesso *App Manager*. Scarica il file .p8 (si scarica una volta sola) e annota Issuer ID e Key ID.
 5. Codemagic → Team settings → Team integrations → Developer Portal → Manage keys → **Add key**: nome `English Train API key`, Issuer ID, Key ID e file .p8.
-6. In `codemagic.yaml`, workflow `ios-testflight`, metti l'Apple ID numerico al posto di `0`.
+6. In `codemagic.yaml` l'Apple ID numerico dell'app è già impostato (6849572671).
 7. Avvia il workflow **iOS – TestFlight**. A fine build l'app arriva su TestFlight; installa l'app TestFlight sull'iPhone e aprila da lì.
