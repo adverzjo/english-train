@@ -6,7 +6,7 @@ App SwiftUI per iOS 26 per imparare l'inglese: test di livello, parola del giorn
 
 1. Apri `EnglishTrain.xcodeproj` con **Xcode 26**.
 2. Seleziona il target **EnglishTrain** → *Signing & Capabilities* → scegli il tuo Team.
-3. Se vuoi, cambia il Bundle Identifier (`com.example.englishtrain`).
+3. Se vuoi, cambia il Bundle Identifier (`com.adverzjo.englishtrain`).
 4. Avvia su un iPhone vero: microfono, riconoscimento vocale e notifiche funzionano meglio che nel simulatore.
 
 Il progetto usa una cartella sincronizzata: ogni file che aggiungi dentro `EnglishTrain/` entra da solo nel target.
@@ -46,3 +46,13 @@ Le schermate parlano con il protocollo `AIService` (`Services/AIService.swift`).
 ## Icona
 
 L'icona in `Assets.xcassets/AppIcon.appiconset` è l'immagine di riferimento, ritagliata e senza trasparenza. Prima di pubblicare sullo store va sostituita con la versione semplificata e vettoriale.
+
+## TestFlight (con l'Apple Developer Program)
+
+1. Iscriviti all'Apple Developer Program su developer.apple.com.
+2. Su developer.apple.com → Certificates, IDs & Profiles → Identifiers registra il Bundle ID `com.adverzjo.englishtrain`.
+3. Su App Store Connect → App → **+ Nuova app**: nome English Train, Bundle ID `com.adverzjo.englishtrain`. In *Informazioni app* copia l'**Apple ID** numerico.
+4. App Store Connect → Utenti e accessi → Integrazioni → App Store Connect API → **+**, accesso *App Manager*. Scarica il file .p8 (si scarica una volta sola) e annota Issuer ID e Key ID.
+5. Codemagic → Team settings → Team integrations → Developer Portal → Manage keys → **Add key**: nome `English Train API key`, Issuer ID, Key ID e file .p8.
+6. In `codemagic.yaml`, workflow `ios-testflight`, metti l'Apple ID numerico al posto di `0`.
+7. Avvia il workflow **iOS – TestFlight**. A fine build l'app arriva su TestFlight; installa l'app TestFlight sull'iPhone e aprila da lì.

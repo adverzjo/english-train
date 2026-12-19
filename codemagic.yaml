@@ -31,3 +31,41 @@ workflows:
     artifacts:
       - EnglishTrain.ipa
       - xcodebuild.log
+
+  # Con l'Apple Developer Program: firma l'app e la manda su TestFlight.
+  # Prima di usarlo sostituisci i due valori segnati con <<< >>> (vedi README).
+  ios-testflight:
+    name: iOS – TestFlight
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    integrations:
+      app_store_connect: English Train API key   # <<< nome della chiave creata in Codemagic >>>
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.adverzjo.englishtrain
+      vars:
+        XCODE_PROJECT: "EnglishTrain.xcodeproj"
+        XCODE_SCHEME: "EnglishTrain"
+        APP_STORE_APPLE_ID: 0   # <<< Apple ID numerico dell'app, in App Store Connect → Informazioni app >>>
+      xcode: latest
+    scripts:
+      - name: Imposta i profili di firma
+        script: xcode-project use-profiles
+      - name: Aumenta il numero di build
+        script: |
+          cd $CM_BUILD_DIR
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 0)
+          agvtool new-version -all $(($LATEST + 1))
+      - name: Crea l'IPA firmato
+        script: |
+          xcode-project build-ipa \
+            --project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

@@ -1,7 +1,7 @@
 # Alternativa: genera il progetto con XcodeGen (`brew install xcodegen && xcodegen`)
 name: EnglishTrain
 options:
-  bundleIdPrefix: com.example
+  bundleIdPrefix: com.adverzjo
   deploymentTarget:
     iOS: "26.0"
 targets:
@@ -11,7 +11,7 @@ targets:
     sources: [EnglishTrain]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.example.englishtrain
+        PRODUCT_BUNDLE_IDENTIFIER: com.adverzjo.englishtrain
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         GENERATE_INFOPLIST_FILE: YES
