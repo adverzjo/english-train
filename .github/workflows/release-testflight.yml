@@ -14,9 +14,9 @@ name: Release to TestFlight
 #   DISTRIBUTION_CERTIFICATE_P12       certificato "Apple Distribution" + chiave privata, .p12 in base64
 #   DISTRIBUTION_CERTIFICATE_PASSWORD  password del .p12
 #
-# Il profilo di distribuzione per com.adverzjo.englishtrain viene creato o scaricato
-# in automatico (-allowProvisioningUpdates con la chiave API), usando il certificato
-# installato qui sotto: così non si crea un nuovo certificato a ogni build.
+# Firma manuale, come per Quieta: certificato "Apple Distribution" dai segreti e profilo
+# "English Train App Store" dal file signing/EnglishTrain_App_Store.mobileprovision
+# (un profilo non è segreto). La chiave API serve solo per il caricamento finale.
 on:
   workflow_dispatch: {}
 
@@ -77,6 +77,22 @@ jobs:
 
           echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
 
+      - name: Install provisioning profile
+        run: |
+          set -e
+          PROFILE="signing/EnglishTrain_App_Store.mobileprovision"
+          if [ ! -f "$PROFILE" ]; then
+            echo "::error::Manca $PROFILE: crea il profilo App Store su developer.apple.com e aggiungilo al repository."
+            exit 1
+          fi
+          PROFILES_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "$PROFILES_DIR"
+          uuid=$(security cms -D -i "$PROFILE" | plutil -extract UUID raw -o - -)
+          name=$(security cms -D -i "$PROFILE" | plutil -extract Name raw -o - -)
+          echo "Profilo: $name ($uuid)"
+          cp "$PROFILE" "$PROFILES_DIR/$uuid.mobileprovision"
+          echo "PROFILE_NAME=$name" >> "$GITHUB_ENV"
+
       - name: Install App Store Connect API key
         env:
           ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
@@ -88,8 +104,6 @@ jobs:
       - name: Archive
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
           set -o pipefail
           xcodebuild archive \
@@ -98,12 +112,10 @@ jobs:
             -archivePath build/EnglishTrain.xcarchive \
             -destination "generic/platform=iOS" \
             -configuration Release \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Automatic \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" | tee archive.log
 
       - name: Write export options
@@ -120,9 +132,16 @@ jobs:
               <key>destination</key>
               <string>upload</string>
               <key>signingStyle</key>
-              <string>automatic</string>
+              <string>manual</string>
               <key>teamID</key>
               <string>${APPLE_TEAM_ID}</string>
+              <key>signingCertificate</key>
+              <string>Apple Distribution</string>
+              <key>provisioningProfiles</key>
+              <dict>
+                  <key>com.adverzjo.englishtrain</key>
+                  <string>${PROFILE_NAME}</string>
+              </dict>
           </dict>
           </plist>
           PLIST
@@ -136,7 +155,6 @@ jobs:
             -archivePath build/EnglishTrain.xcarchive \
             -exportPath build/export \
             -exportOptionsPlist exportOptions.plist \
-            -allowProvisioningUpdates \
             -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
