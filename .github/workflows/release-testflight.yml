@@ -43,7 +43,8 @@ jobs:
           for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8 DISTRIBUTION_CERTIFICATE_P12 DISTRIBUTION_CERTIFICATE_PASSWORD; do
             if [ -z "${!name}" ]; then echo "::error::Manca il segreto $name (controlla il nome esatto)"; missing=1; fi
           done
-          echo "Lunghezza DISTRIBUTION_CERTIFICATE_P12: ${#DISTRIBUTION_CERTIFICATE_P12} caratteri (atteso: 4304)"
+          CLEAN=$(printf '%s' "$DISTRIBUTION_CERTIFICATE_P12" | tr -d ' \r\n\t')
+          echo "Lunghezza DISTRIBUTION_CERTIFICATE_P12: ${#CLEAN} caratteri (atteso: 4304, spazi e a capo esclusi)"
           exit $missing
 
       - name: Install signing certificate
@@ -59,7 +60,14 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
           CERT_PATH="$RUNNER_TEMP/distribution.p12"
-          echo "$DISTRIBUTION_CERTIFICATE_P12" | base64 --decode > "$CERT_PATH"
+          # Toglie spazi e a capo aggiunti per errore durante il copia-incolla.
+          printf '%s' "$DISTRIBUTION_CERTIFICATE_P12" | tr -d ' \r\n\t' | base64 --decode > "$CERT_PATH"
+          echo "Certificato decodificato: $(wc -c < "$CERT_PATH") byte, sha256 $(shasum -a 256 "$CERT_PATH" | cut -c1-64)"
+          EXPECTED_SHA="860eb39d75398192e308bc88f8c8d3a3b97d34b8b9b214b7510607eb785bc892"
+          if [ "$(shasum -a 256 "$CERT_PATH" | cut -c1-64)" != "$EXPECTED_SHA" ]; then
+            echo "::error::Il segreto DISTRIBUTION_CERTIFICATE_P12 non corrisponde al certificato atteso: incollalo di nuovo per intero."
+            exit 1
+          fi
           security import "$CERT_PATH" -P "$DISTRIBUTION_CERTIFICATE_PASSWORD" -A \
             -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
           security set-key-partition-list -S apple-tool:,apple:,codesign: \
