@@ -60,3 +60,14 @@ Codemagic (`codemagic.yaml`) resta come alternativa.
 5. Codemagic → Team settings → Team integrations → Developer Portal → Manage keys → **Add key**: nome `English Train API key`, Issuer ID, Key ID e file .p8.
 6. In `codemagic.yaml` l'Apple ID numerico dell'app è già impostato (6849572671).
 7. Avvia il workflow **iOS – TestFlight**. A fine build l'app arriva su TestFlight; installa l'app TestFlight sull'iPhone e aprila da lì.
+
+
+## Lezioni di ascolto automatiche
+
+Ogni notte il workflow **Nightly lessons** (`.github/workflows/lessons-nightly.yml`):
+
+1. cerca nuovi video con sottotitoli su NASA e Wikimedia Commons (`tools/fetch_candidates.py`, pool in `content/candidates/pool.json`, i video già visti non si ricontrollano);
+2. scrive le lezioni con GitHub Models (`tools/generate_lessons.py`): gratis, nessuna chiave, basta `permissions: models: read`. Per A1–B1 usa gruppi di frasi registrate su Tatoeba;
+3. salva le lezioni in `content/lessons/<LIVELLO>/` e aggiorna `content/lessons/manifest.json`.
+
+L'app scarica il manifest da raw.githubusercontent.com, prende i file nuovi del tuo livello e di quelli vicini, e non ripropone mai come nuova una lezione già fatta (finisce in "Da ripassare").

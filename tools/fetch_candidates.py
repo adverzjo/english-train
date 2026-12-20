@@ -7,10 +7,10 @@ Per ogni video con sottotitoli in inglese:
   - sceglie 1-2 spezzoni da 60-150 secondi con parlato continuo,
   - misura velocità (parole al minuto) e quota di parole rare, e stima il livello CEFR.
 
-Il risultato va in content/candidates/<data>.json. Nessun contenuto entra nell'app
-finché non viene scritto a mano (con domande ed esercizi) in EnglishTrain/Content/clips.json.
+Il risultato si aggiunge a content/candidates/pool.json, senza ricontrollare i video già visti.
+tools/generate_lessons.py trasforma poi i candidati in lezioni.
 
-Uso: python3 tools/fetch_candidates.py --per-query 6
+Uso: python3 tools/fetch_candidates.py --nasa-items 400
 """
 import argparse
 import datetime as dt
@@ -28,18 +28,33 @@ except ImportError:  # il workflow installa wordfreq; senza, il livello resta ap
 
 USER_AGENT = "EnglishTrainContentBot/0.1 (https://github.com/adverzjo/english-train)"
 
-# Temi e parole di ricerca. Modificali liberamente.
+# Temi e parole di ricerca. Ogni notte si riparte da un punto diverso della lista.
 NASA_QUERIES = {
-    "tecnologia": ["engineers explain", "technology demonstration", "software", "robotics", "artificial intelligence"],
-    "scienza": ["scientist explains", "climate", "mars rover", "james webb", "earth science"],
-    "business": ["commercial space", "business in space", "industry partnership", "small business", "economy"],
-    "carriera": ["career", "interns", "astronaut interview", "STEM education", "women in STEM"],
+    "tecnologia": ["engineers explain", "technology demonstration", "software", "robotics", "artificial intelligence",
+                   "engineering", "computer", "data", "cybersecurity", "3D printing", "battery", "solar power",
+                   "communications", "laser", "drone", "autonomous", "supercomputer", "innovation", "prototype",
+                   "testing", "wind tunnel", "materials", "spacesuit", "rocket engine", "spacecraft design",
+                   "electric aircraft", "air taxi", "sensor", "satellite technology", "navigation"],
+    "scienza": ["scientist explains", "climate", "mars rover", "james webb", "earth science", "ocean", "hurricane",
+                "sun", "moon", "asteroid", "planet", "galaxy", "black hole", "telescope", "weather", "ice",
+                "wildfire", "volcano", "biology", "plants in space", "human body", "health", "sleep", "exercise",
+                "food", "water", "air quality", "eclipse", "comet", "exoplanet", "sciencecast", "explained"],
+    "business": ["commercial space", "business in space", "industry partnership", "small business", "economy",
+                 "contract", "startup", "investment", "market", "commercial crew", "partnership", "budget",
+                 "technology transfer", "spinoff", "entrepreneur", "industry day", "procurement", "manufacturing",
+                 "supply chain", "commercialization"],
+    "carriera": ["career", "interns", "astronaut interview", "STEM education", "women in STEM", "job", "team",
+                 "leadership", "mentor", "student", "teacher", "classroom", "graduation", "hiring", "my job",
+                 "day in the life", "advice", "interview", "employee", "workplace", "diversity", "volunteer"],
+    "quotidiano": ["holiday", "family", "kids", "music", "art", "history", "anniversary", "museum", "sports",
+                   "cooking", "travel", "city", "home", "message", "thank you", "celebration", "story"],
 }
 COMMONS_QUERIES = {
-    "tecnologia": ["lecture technology", "open source software", "Wikimania talk", "computer science lecture"],
-    "scienza": ["science lecture", "explains science", "documentary English"],
-    "business": ["interview entrepreneur", "conference talk business", "economics lecture"],
-    "quotidiano": ["interview English", "tutorial English", "presentation English"],
+    "tecnologia": ["lecture technology", "open source software", "Wikimania talk", "computer science lecture",
+                   "programming tutorial", "Wikipedia tutorial", "hackathon", "linux"],
+    "scienza": ["science lecture", "explains science", "documentary English", "TEDx", "astronomy lecture", "biology lecture"],
+    "business": ["interview entrepreneur", "conference talk business", "economics lecture", "keynote", "panel discussion"],
+    "quotidiano": ["interview English", "tutorial English", "presentation English", "vlog", "oral history", "speech"],
 }
 
 OK_LICENSES = ("public domain", "pd", "cc0", "cc by", "cc-by", "cc by-sa", "cc-by-sa")
@@ -177,23 +192,36 @@ def build_candidates(source, item_id, title, credit, license_name, page_url, med
 
 # ---------- NASA ----------
 
-def nasa_candidates(per_query):
+def rotated(queries, offset):
+    flat = [(theme, q) for theme, qs in queries.items() for q in qs]
+    k = offset % len(flat)
+    return flat[k:] + flat[:k]
+
+
+def nasa_candidates(seen, budget, offset, pages=3):
     results = []
-    for theme, queries in NASA_QUERIES.items():
-        for q in queries:
+    inspected = 0
+    for theme, q in rotated(NASA_QUERIES, offset):
+        for page in range(1, pages + 1):
+            if inspected >= budget:
+                return results
             try:
-                data = get_json("https://images-api.nasa.gov/search", {"q": q, "media_type": "video", "page_size": 40})
+                data = get_json("https://images-api.nasa.gov/search", {"q": q, "media_type": "video", "page_size": 100, "page": page})
             except Exception as e:
-                print(f"NASA search '{q}' failed: {e}", file=sys.stderr)
-                continue
-            taken = 0
-            for item in data.get("collection", {}).get("items", []):
-                if taken >= per_query:
-                    break
+                print(f"NASA search '{q}' p{page} failed: {e}", file=sys.stderr)
+                break
+            items = data.get("collection", {}).get("items", [])
+            if not items:
+                break
+            for item in items:
+                if inspected >= budget:
+                    return results
                 meta = (item.get("data") or [{}])[0]
                 nasa_id = meta.get("nasa_id")
-                if not nasa_id:
+                if not nasa_id or f"nasa:{nasa_id}" in seen:
                     continue
+                seen.add(f"nasa:{nasa_id}")
+                inspected += 1
                 desc = (meta.get("description") or "").lower()
                 if "©" in desc or "copyright" in desc or "courtesy of" in desc:
                     continue  # probabile contenuto di terzi
@@ -219,10 +247,8 @@ def nasa_candidates(per_query):
                     "nasa", nasa_id, meta.get("title", nasa_id), f"NASA ({meta.get('center', 'NASA')})",
                     "Public domain (NASA)", f"https://images.nasa.gov/details/{urllib.parse.quote(nasa_id)}",
                     mp4, theme, cues, "US")
-                if found:
-                    results += found
-                    taken += 1
-                time.sleep(0.3)
+                results += found
+                time.sleep(0.2)
     return results
 
 
@@ -231,10 +257,13 @@ def nasa_candidates(per_query):
 COMMONS_API = "https://commons.wikimedia.org/w/api.php"
 
 
-def commons_candidates(per_query):
+def commons_candidates(seen, budget, offset):
     results = []
-    for theme, queries in COMMONS_QUERIES.items():
-        for q in queries:
+    inspected = 0
+    for theme, q in rotated(COMMONS_QUERIES, offset):
+        if inspected >= budget:
+            break
+        if True:
             try:
                 data = get_json(COMMONS_API, {
                     "action": "query", "format": "json", "formatversion": 2,
@@ -247,11 +276,12 @@ def commons_candidates(per_query):
             except Exception as e:
                 print(f"Commons search '{q}' failed: {e}", file=sys.stderr)
                 continue
-            taken = 0
             for page in data.get("query", {}).get("pages", []):
-                if taken >= per_query:
-                    break
                 title = page.get("title", "")
+                if f"commons:{title}" in seen:
+                    continue
+                seen.add(f"commons:{title}")
+                inspected += 1
                 vinfo = (page.get("videoinfo") or [{}])[0]
                 tracks = vinfo.get("timedtext") or []
                 if not any((t.get("srclang") or "").startswith("en") for t in tracks):
@@ -279,35 +309,45 @@ def commons_candidates(per_query):
                     f"{artist} · Wikimedia Commons", license_name,
                     "https://commons.wikimedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_")),
                     media, theme, cues, None)
-                if found:
-                    results += found
-                    taken += 1
-                time.sleep(0.3)
+                results += found
+                time.sleep(0.2)
     return results
 
 
 def main():
+    import os
     parser = argparse.ArgumentParser()
-    parser.add_argument("--per-query", type=int, default=4)
-    parser.add_argument("--out", default=f"content/candidates/{dt.date.today().isoformat()}.json")
+    parser.add_argument("--pool", default="content/candidates/pool.json")
+    parser.add_argument("--nasa-items", type=int, default=400, help="video NASA nuovi da controllare")
+    parser.add_argument("--commons-items", type=int, default=120)
     args = parser.parse_args()
 
-    candidates = nasa_candidates(args.per_query) + commons_candidates(args.per_query)
-    seen, unique = set(), []
-    for c in candidates:
-        if c["id"] not in seen:
-            seen.add(c["id"])
-            unique.append(c)
-    import os
-    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(unique, f, ensure_ascii=False, indent=1)
+    pool = {"seen": [], "candidates": []}
+    if os.path.exists(args.pool):
+        pool = json.load(open(args.pool, encoding="utf-8"))
+    else:  # primo giro: importa i vecchi file per data
+        import glob
+        for path in sorted(glob.glob(os.path.join(os.path.dirname(args.pool), "20*.json"))):
+            pool["candidates"] += json.load(open(path, encoding="utf-8"))
+    seen = set(pool["seen"])
+    known = {c["id"] for c in pool["candidates"]}
+    for c in pool["candidates"]:  # i video dei candidati importati sono già visti
+        seen.add(("nasa:" if c["source"] == "nasa" else "commons:") + c["page_url"].rsplit("/", 1)[-1])
+
+    offset = dt.date.today().toordinal()
+    new = nasa_candidates(seen, args.nasa_items, offset) + commons_candidates(seen, args.commons_items, offset)
+    added = [c for c in new if c["id"] not in known]
+    pool["candidates"] += added
+    pool["seen"] = sorted(seen)
+    os.makedirs(os.path.dirname(args.pool) or ".", exist_ok=True)
+    with open(args.pool, "w", encoding="utf-8") as f:
+        json.dump(pool, f, ensure_ascii=False, separators=(",", ":"))
 
     by_level = {}
-    for c in unique:
+    for c in pool["candidates"]:
         by_level[c["estimated_level"]] = by_level.get(c["estimated_level"], 0) + 1
-    print(f"Spezzoni candidati: {len(unique)} → {args.out}")
-    print("Per livello stimato:", by_level)
+    print(f"Nuovi spezzoni: {len(added)} · totale nel pool: {len(pool['candidates'])}")
+    print("Pool per livello stimato:", by_level)
 
 
 if __name__ == "__main__":

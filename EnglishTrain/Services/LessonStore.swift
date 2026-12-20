@@ -1,0 +1,132 @@
+import Foundation
+import Observation
+
+/// Le lezioni di ascolto: quelle incluse nell'app più quelle che il workflow notturno
+/// pubblica in content/lessons/ sul repo. Ogni lezione fatta non torna più come nuova.
+@MainActor
+@Observable
+final class LessonStore {
+    static let shared = LessonStore()
+
+    private(set) var clips: [ListeningClip] = []
+    private(set) var isRefreshing = false
+    /// In ordine di completamento.
+    private(set) var completedIDs: [String]
+
+    private let base = URL(string: "https://raw.githubusercontent.com/adverzjo/english-train/main/content/lessons/")!
+    private let defaults = UserDefaults.standard
+    private let doneKey = "lessons.done"
+
+    private var folder: URL {
+        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return root.appendingPathComponent("lessons", isDirectory: true)
+    }
+
+    private init() {
+        completedIDs = defaults.stringArray(forKey: doneKey) ?? []
+        reload()
+    }
+
+    // MARK: Scelta delle lezioni
+
+    func clip(id: String) -> ListeningClip? { clips.first { $0.id == id } }
+
+    func isDone(_ clip: ListeningClip) -> Bool { completedIDs.contains(clip.id) }
+
+    /// La lezione del giorno: resta la stessa fino a mezzanotte, anche dopo averla fatta.
+    func today(level: CEFRLevel, date: Date = .now) -> ListeningClip? {
+        let key = "lessons.today.\(level.code).\(Self.dayStamp(date))"
+        if let id = defaults.string(forKey: key), let clip = clip(id: id) { return clip }
+        guard let clip = nextNew(level: level) else { return nil }
+        defaults.set(clip.id, forKey: key)
+        return clip
+    }
+
+    /// Una lezione in più, mai fatta, diversa da quella del giorno.
+    func extra(level: CEFRLevel) -> ListeningClip? {
+        nextNew(level: level, excluding: today(level: level)?.id)
+    }
+
+    /// Lezioni nuove rimaste per il livello (esattamente quello, senza i vicini).
+    func remainingNew(level: CEFRLevel) -> Int {
+        clips.filter { $0.cefr == level && !completedIDs.contains($0.id) }.count
+    }
+
+    /// Le lezioni già fatte, dalla più recente: per il ripasso.
+    var completed: [ListeningClip] {
+        completedIDs.reversed().compactMap { clip(id: $0) }
+    }
+
+    func markDone(_ clip: ListeningClip) {
+        guard !completedIDs.contains(clip.id) else { return }
+        completedIDs.append(clip.id)
+        defaults.set(completedIDs, forKey: doneKey)
+    }
+
+    private func nextNew(level: CEFRLevel, excluding: String? = nil) -> ListeningClip? {
+        let fresh = clips.filter { !completedIDs.contains($0.id) && $0.id != excluding }
+        // Prima il tuo livello, poi quello sopra, poi quello sotto, e così via.
+        for distance in 0...5 {
+            for candidate in [level.rawValue + distance, level.rawValue - distance] {
+                if let found = fresh.first(where: { $0.cefr.rawValue == candidate }) { return found }
+            }
+        }
+        return nil
+    }
+
+    private static func dayStamp(_ date: Date) -> String {
+        let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+        return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
+    }
+
+    // MARK: Scaricamento dal repo
+
+    private struct Manifest: Decodable { let files: [String: [String]] }
+
+    /// Scarica i file nuovi del tuo livello e di quelli vicini. I file non cambiano mai: ognuno si scarica una volta.
+    func refresh(level: CEFRLevel) async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+
+        var request = URLRequest(url: base.appendingPathComponent("manifest.json"))
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return }
+
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let wanted = CEFRLevel.allCases.filter { abs($0.rawValue - level.rawValue) <= 1 }.map(\.code)
+        var changed = false
+        for code in wanted {
+            for path in manifest.files[code] ?? [] {
+                let local = folder.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_"))
+                if FileManager.default.fileExists(atPath: local.path) { continue }
+                guard let (fileData, response) = try? await URLSession.shared.data(from: base.appendingPathComponent(path)),
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      (try? JSONDecoder().decode([ListeningClip].self, from: fileData)) != nil else { continue }
+                try? fileData.write(to: local, options: .atomic)
+                changed = true
+            }
+        }
+        if changed { reload() }
+    }
+
+    private func reload() {
+        var all: [ListeningClip] = []
+        if let url = Bundle.main.url(forResource: "clips", withExtension: "json"),
+           let data = try? Data(contentsOf: url),
+           let bundled = try? JSONDecoder().decode([ListeningClip].self, from: data) {
+            all += bundled
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        // I nomi contengono la data: in ordine di nome le lezioni arrivano dalla più vecchia.
+        for file in files.filter({ $0.pathExtension == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            if let data = try? Data(contentsOf: file),
+               let lessons = try? JSONDecoder().decode([ListeningClip].self, from: data) {
+                all += lessons
+            }
+        }
+        var seen = Set<String>()
+        clips = all.filter { seen.insert($0.id).inserted }
+    }
+}

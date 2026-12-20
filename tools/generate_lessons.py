@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Trasforma i candidati in lezioni di ascolto complete, usando GitHub Models (gratis, nessuna chiave).
+
+- B1–C2: spezzoni NASA / Wikimedia Commons da content/candidates/pool.json.
+- A1–B1: gruppi di 8 frasi registrate da persone reali su Tatoeba, su un tema.
+
+Per ogni lezione il modello scrive parole chiave, domande, traduzioni e sceglie le frasi
+per i buchi e lo shadowing. Lo script controlla tutto e scarta le lezioni che non tornano.
+Le lezioni già fatte sono in content/lessons/index.json e non vengono mai rigenerate.
+
+Uscita: content/lessons/<LIVELLO>/<data>-<run>.json e content/lessons/manifest.json,
+che l'app scarica da raw.githubusercontent.com.
+
+Uso (in GitHub Actions, con permissions: models: read):
+  GITHUB_TOKEN=... python3 tools/generate_lessons.py --max 150
+"""
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import random
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+ENDPOINT = "https://models.github.ai/inference/chat/completions"
+MODELS = [m for m in os.environ.get("LESSON_MODELS", "openai/gpt-4.1-mini,openai/gpt-4o-mini").split(",") if m]
+LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"]
+THEMES = ["tecnologia", "scienza", "business", "carriera", "quotidiano"]
+USER_AGENT = "EnglishTrainContentBot/0.2 (https://github.com/adverzjo/english-train)"
+
+# Temi per le lezioni di frasi (Tatoeba). La parola guida la ricerca, il tema va in app.
+TATOEBA_TOPICS = {
+    "quotidiano": ["family", "mother", "father", "brother", "friend", "house", "room", "kitchen", "breakfast", "dinner",
+                   "food", "coffee", "tea", "water", "bread", "shop", "money", "price", "clothes", "shoes", "weather",
+                   "rain", "snow", "cold", "hot", "morning", "night", "weekend", "birthday", "party", "music", "book",
+                   "film", "television", "phone", "car", "bus", "train", "station", "airport", "hotel", "holiday",
+                   "beach", "city", "street", "park", "dog", "cat", "garden", "doctor", "hospital", "tired", "happy",
+                   "sad", "hungry", "sleep", "clean", "cook", "walk", "swim", "football", "game", "school", "teacher",
+                   "student", "lesson", "homework", "English", "language", "letter", "question", "answer", "time",
+                   "late", "early", "tomorrow", "yesterday", "help", "love", "wedding", "child", "baby", "neighbor"],
+    "carriera": ["work", "job", "office", "boss", "meeting", "colleague", "salary", "interview", "company", "busy",
+                 "project", "deadline", "email", "computer", "report", "career", "team"],
+    "business": ["business", "customer", "sell", "buy", "market", "bank", "contract", "price", "order", "bill"],
+    "tecnologia": ["computer", "internet", "phone", "program", "machine", "robot", "website", "password", "software"],
+    "scienza": ["science", "earth", "sun", "moon", "star", "planet", "animal", "tree", "sea", "river", "mountain"],
+}
+TATOEBA_WORDS = {"A1": "3-6", "A2": "5-8", "B1": "7-11"}
+
+
+# ---------- Utilità ----------
+
+def http_json(url, payload=None, headers=None, timeout=90):
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def load(path, default):
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    return default
+
+
+def save(path, data, compact=False):
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        if compact:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+        else:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+
+
+def stable_shuffle(options, seed):
+    rnd = random.Random(int(hashlib.sha1(seed.encode()).hexdigest()[:8], 16))
+    out = options[:]
+    rnd.shuffle(out)
+    return out
+
+
+class OutOfQuota(Exception):
+    pass
+
+
+class Generator:
+    def __init__(self, token):
+        self.token = token
+        self.models = MODELS[:]
+        self.calls = 0
+
+    def ask(self, system, user):
+        while self.models:
+            model = self.models[0]
+            try:
+                res = http_json(ENDPOINT, {
+                    "model": model,
+                    "temperature": 0.4,
+                    "max_tokens": 3500,
+                    "response_format": {"type": "json_object"},
+                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                }, {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
+                    "Accept": "application/json"})
+                self.calls += 1
+                text = res["choices"][0]["message"]["content"]
+                return json.loads(text)
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", "replace")[:300]
+                if e.code == 429:
+                    wait = int(e.headers.get("retry-after") or 0)
+                    if 0 < wait <= 90:  # limite al minuto: aspetto e riprovo
+                        time.sleep(wait + 1)
+                        continue
+                    print(f"{model}: limite giornaliero raggiunto ({body})", file=sys.stderr)
+                    self.models.pop(0)
+                    continue
+                if e.code in (400, 422):
+                    print(f"{model}: richiesta rifiutata: {body}", file=sys.stderr)
+                    return None
+                if e.code in (401, 403, 404):
+                    print(f"{model}: non disponibile ({e.code}): {body}", file=sys.stderr)
+                    self.models.pop(0)
+                    continue
+                print(f"{model}: errore {e.code}: {body}", file=sys.stderr)
+                time.sleep(10)
+                return None
+            except (json.JSONDecodeError, KeyError, urllib.error.URLError, TimeoutError) as e:
+                print(f"{model}: risposta non valida: {e}", file=sys.stderr)
+                return None
+        raise OutOfQuota()
+
+
+SYSTEM = """You write listening exercises for an iPhone app that teaches English to Italian speakers.
+You receive a numbered transcript of real spoken English and the learner's CEFR level.
+Answer ONLY with a JSON object, with exactly these keys:
+{
+ "title": "short English title for the lesson (max 8 words)",
+ "theme": one of "tecnologia", "scienza", "business", "carriera", "quotidiano",
+ "level": the CEFR level that best fits the transcript ("A1".."C2"),
+ "keywords": 6 objects {"term": a word, phrasal verb, idiom or collocation that appears in the transcript,
+             "meaning": its meaning in Italian (short), "example": a NEW short English example sentence},
+ "gist": {"prompt": a question in English about the main idea, "translation": the question in Italian,
+          "correct": the right answer, "wrong": [2 plausible wrong answers]},
+ "questions": 3 objects {"prompt", "translation", "correct", "wrong": [2], "lines": [first, last]}
+              about specific details; "lines" are the transcript line numbers that contain the answer,
+ "translations": [one natural Italian translation for every transcript line, same order, same count],
+ "cloze": 3 or 4 line numbers good for a fill-in-the-gaps exercise,
+ "shadowing": 2 or 3 line numbers of clear sentences with 5 to 16 words, good to repeat aloud
+}
+Rules: questions and answers must be answerable ONLY from the transcript; write them at the learner's level
+(simple words for A1-A2); answers are short (max 14 words) and similar in length; never mention line numbers
+in the text; prefer phrasal verbs and idioms as keywords when present; Italian must be natural."""
+
+
+def ask_lesson(gen, lines, level, theme_hint, translations_given):
+    numbered = "\n".join(f"{i}. {l['text']}" for i, l in enumerate(lines))
+    extra = "\nItalian translations are already available: return \"translations\": []." if translations_given else ""
+    user = f"Learner level: {level}\nSuggested theme: {theme_hint}\nTranscript:\n{numbered}{extra}"
+    return gen.ask(SYSTEM, user)
+
+
+def build_question(raw, lines, seed, whole=None):
+    if not isinstance(raw, dict):
+        return None
+    correct = str(raw.get("correct", "")).strip()
+    wrong = [str(w).strip() for w in (raw.get("wrong") or []) if str(w).strip()]
+    prompt = str(raw.get("prompt", "")).strip()
+    translation = str(raw.get("translation", "")).strip()
+    if not (correct and prompt and translation) or len(wrong) < 2:
+        return None
+    options = [correct] + wrong[:2]
+    if len({o.lower() for o in options}) < 3 or max(len(o.split()) for o in options) > 20:
+        return None
+    options = stable_shuffle(options, seed)
+    if whole:
+        start, end = whole
+    else:
+        span = raw.get("lines") or []
+        try:
+            a, b = int(span[0]), int(span[-1])
+        except (ValueError, TypeError, IndexError):
+            return None
+        a, b = max(0, min(a, b)), min(len(lines) - 1, max(a, b))
+        if a >= len(lines):
+            return None
+        start, end = lines[a]["start"], lines[b]["end"]
+    return {"prompt": prompt, "translation": translation, "options": options,
+            "correctIndex": options.index(correct), "start": start, "end": end}
+
+
+def valid_indices(raw, n, lines, words=None):
+    out = []
+    for x in raw or []:
+        try:
+            i = int(x)
+        except (ValueError, TypeError):
+            continue
+        if 0 <= i < n and i not in out:
+            if words and not (words[0] <= len(lines[i]["text"].split()) <= words[1]):
+                continue
+            out.append(i)
+    return out
+
+
+def assemble(raw, cand, lines, level, translations):
+    """Costruisce la lezione nel formato di ListeningClip (Swift) e la controlla."""
+    if not isinstance(raw, dict):
+        return None, "risposta vuota"
+    n = len(lines)
+    if translations is None:
+        translations = [str(t).strip() for t in (raw.get("translations") or [])]
+        if len(translations) != n or any(not t for t in translations):
+            return None, f"traduzioni {len(translations)}/{n}"
+    text_all = " ".join(l["text"] for l in lines).lower()
+    keywords = []
+    for k in raw.get("keywords") or []:
+        if not isinstance(k, dict):
+            continue
+        term = str(k.get("term", "")).strip()
+        meaning = str(k.get("meaning", "")).strip()
+        stem = term.lower().split()[0][:5] if term else ""
+        if term and meaning and stem and stem in text_all and term.lower() not in {x["term"].lower() for x in keywords}:
+            keywords.append({"term": term, "meaning": meaning, "example": str(k.get("example", "")).strip() or None})
+    if len(keywords) < 3:
+        return None, "parole chiave"
+    gist = build_question(raw.get("gist"), lines, cand["id"] + "g", whole=(lines[0]["start"], lines[-1]["end"]))
+    questions = [q for q in (build_question(q, lines, cand["id"] + str(i)) for i, q in enumerate(raw.get("questions") or [])) if q]
+    if not gist or len(questions) < 2:
+        return None, "domande"
+    cloze = valid_indices(raw.get("cloze"), n, lines, (4, 40))[:4] or [i for i in range(n) if len(lines[i]["text"].split()) >= 6][:3]
+    shadow = valid_indices(raw.get("shadowing"), n, lines, (4, 18))[:3] or \
+        [i for i in range(n) if 5 <= len(lines[i]["text"].split()) <= 16][:2]
+    if not shadow:
+        return None, "shadowing"
+    model_level = str(raw.get("level", "")).upper()
+    if model_level in LEVELS and abs(LEVELS.index(model_level) - LEVELS.index(level)) <= 1:
+        level = model_level
+    theme = raw.get("theme") if raw.get("theme") in THEMES else cand.get("theme", "quotidiano")
+    transcript = []
+    for line, tr in zip(lines, translations):
+        item = {"text": line["text"], "translation": tr, "start": line["start"], "end": line["end"]}
+        if line.get("audio"):
+            item["audio"] = line["audio"]
+        transcript.append(item)
+    title = str(raw.get("title", "")).strip()[:70] or cand["title"]
+    lesson = {
+        "id": cand["id"], "source": cand["source"],
+        "title": title,
+        "credit": cand["credit"], "license": cand["license"], "pageURL": cand.get("page_url"),
+        "mediaURL": cand["media_url"], "start": lines[0]["start"], "end": lines[-1]["end"],
+        "level": level, "theme": theme, "accent": cand.get("accent"), "wpm": cand.get("wpm"),
+        "keywords": keywords[:6], "gist": gist, "questions": questions[:4], "transcript": transcript,
+        "clozeLines": cloze, "shadowingLines": shadow,
+    }
+    return lesson, None
+
+
+# ---------- Tatoeba ----------
+
+def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
+    words = TATOEBA_WORDS[level]
+    for _ in range(attempts):
+        theme = rnd.choice(list(TATOEBA_TOPICS))
+        topic = rnd.choice(TATOEBA_TOPICS[theme])
+        params = {"lang": "eng", "has_audio": "yes", "word_count": words, "trans:lang": "ita",
+                  "showtrans:lang": "ita", "include": "audios", "sort": "random", "limit": 20, "q": topic}
+        try:
+            data = http_json("https://api.tatoeba.org/v1/sentences?" + urllib.parse.urlencode(params))
+        except Exception as e:
+            print(f"Tatoeba '{topic}': {e}", file=sys.stderr)
+            time.sleep(2)
+            continue
+        lines, authors, seen_text = [], set(), set()
+        for s in data.get("data", []):
+            sid = s.get("id")
+            if sid in used_sentences or s["text"].lower() in seen_text:
+                continue
+            audio = next((a for a in s.get("audios") or [] if a.get("download_url")), None)
+            trans = s.get("translations") or []
+            if trans and isinstance(trans[0], list):
+                trans = [t for group in trans for t in group]
+            italian = next((t["text"] for t in trans if t.get("lang") == "ita"), None)
+            if not audio or not italian:
+                continue
+            i = len(lines)
+            lines.append({"text": s["text"], "start": float(i), "end": float(i + 1), "audio": audio["download_url"],
+                          "translation": italian, "sid": sid})
+            authors.add(audio.get("author") or "Tatoeba")
+            seen_text.add(s["text"].lower())
+            if len(lines) == 8:
+                break
+        if len(lines) >= 6:
+            key = hashlib.sha1(",".join(str(l["sid"]) for l in lines).encode()).hexdigest()[:10]
+            return {
+                "id": f"tatoeba-{level}-{topic.replace(' ', '-')}-{key}", "source": "tatoeba", "title": topic.capitalize(),
+                "credit": "Frasi di Tatoeba · voci di " + ", ".join(sorted(authors)[:4]),
+                "license": "CC BY 2.0 FR (frasi) · audio con licenza dell'autore",
+                "page_url": f"https://tatoeba.org/en/sentences/search?query={urllib.parse.quote(topic)}&from=eng",
+                "media_url": lines[0]["audio"], "theme": theme, "accent": None, "wpm": None,
+                "estimated_level": level, "sentences": lines,
+            }
+        time.sleep(1)
+    return None
+
+
+# ---------- Principale ----------
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--max", type=int, default=150, help="lezioni da generare in questo giro")
+    parser.add_argument("--pool", default="content/candidates/pool.json")
+    parser.add_argument("--out", default="content/lessons")
+    parser.add_argument("--bundled", default="EnglishTrain/Content/clips.json")
+    parser.add_argument("--target", type=int, default=1000, help="lezioni desiderate per livello")
+    args = parser.parse_args()
+
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        sys.exit("Manca GITHUB_TOKEN (nel workflow serve permissions: models: read).")
+
+    index = load(os.path.join(args.out, "index.json"), {"done": {}, "rejected": [], "tatoeba_sentences": []})
+    for clip in load(args.bundled, []):
+        index["done"].setdefault(clip["id"], clip["level"])
+    rejected = set(index["rejected"])
+    used_sentences = set(index["tatoeba_sentences"])
+    pool = load(args.pool, {"candidates": []})["candidates"]
+
+    counts = {lv: 0 for lv in LEVELS}
+    for lv in index["done"].values():
+        counts[lv] = counts.get(lv, 0) + 1
+
+    # Code di lavoro: video per B1–C2, frasi Tatoeba per A1–B1.
+    video_queue = {lv: [] for lv in LEVELS}
+    for c in pool:
+        if c["id"] not in index["done"] and c["id"] not in rejected and c["estimated_level"] in video_queue:
+            video_queue[c["estimated_level"]].append(c)
+
+    gen = Generator(token)
+    rnd = random.Random(dt.date.today().toordinal())
+    run_tag = f"{dt.date.today().isoformat()}-{os.environ.get('GITHUB_RUN_NUMBER', 'local')}"
+    produced = {lv: [] for lv in LEVELS}
+    made = failures = 0
+
+    def next_job():
+        # Il livello con meno lezioni che può ancora crescere.
+        for lv in sorted(LEVELS, key=lambda l: counts[l] + len(produced[l])):
+            if counts[lv] + len(produced[lv]) >= args.target:
+                continue
+            if video_queue[lv]:
+                return lv, video_queue[lv].pop(0)
+            if lv in TATOEBA_WORDS:
+                cand = tatoeba_candidate(lv, used_sentences, rnd)
+                if cand:
+                    return lv, cand
+        return None, None
+
+    try:
+        while made < args.max and failures < 25:
+            level, cand = next_job()
+            if not cand:
+                print("Niente altro da generare.")
+                break
+            lines = cand["sentences"]
+            given = [l["translation"] for l in lines] if cand["source"] == "tatoeba" else None
+            raw = ask_lesson(gen, lines, level, cand.get("theme", "quotidiano"), given is not None)
+            lesson, why = assemble(raw, cand, lines, level, given)
+            if not lesson:
+                failures += 1
+                print(f"scartata {cand['id']}: {why}")
+                if cand["source"] != "tatoeba":
+                    rejected.add(cand["id"])
+                continue
+            produced[lesson["level"]].append(lesson)
+            index["done"][lesson["id"]] = lesson["level"]
+            if cand["source"] == "tatoeba":
+                used_sentences.update(l["sid"] for l in lines)
+            made += 1
+            print(f"[{made}] {lesson['level']} {lesson['id']}")
+            time.sleep(4.5)  # resta sotto le 15 richieste al minuto
+    except OutOfQuota:
+        print("Quota giornaliera di GitHub Models finita: riprendo domani.")
+
+    manifest = load(os.path.join(args.out, "manifest.json"), {"version": 1, "files": {lv: [] for lv in LEVELS}})
+    for lv, lessons in produced.items():
+        if lessons:
+            rel = f"{lv}/{run_tag}.json"
+            save(os.path.join(args.out, rel), lessons, compact=True)
+            manifest["files"].setdefault(lv, []).append(rel)
+    manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
+    save(os.path.join(args.out, "manifest.json"), manifest)
+    index["rejected"] = sorted(rejected)
+    index["tatoeba_sentences"] = sorted(used_sentences)
+    save(os.path.join(args.out, "index.json"), index, compact=True)
+
+    print(f"Lezioni nuove: {made} · richieste al modello: {gen.calls}")
+    print("Totale per livello:", manifest["counts"])
+
+
+if __name__ == "__main__":
+    main()

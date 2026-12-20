@@ -1,0 +1,67 @@
+name: Nightly lessons
+
+# Ogni notte:
+#  1. cerca nuovi video con sottotitoli su NASA e Wikimedia Commons (senza ricontrollare quelli già visti),
+#  2. scrive le lezioni con GitHub Models (gratis, nessuna chiave: basta permissions models: read),
+#  3. salva tutto in content/ — l'app lo scarica da sola, senza aggiornamenti.
+# Avvio manuale: Actions → Nightly lessons → Run workflow.
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+    inputs:
+      max_lessons:
+        description: "Lezioni da generare"
+        default: "150"
+        required: false
+      nasa_items:
+        description: "Video NASA nuovi da controllare"
+        default: "400"
+        required: false
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: nightly-lessons
+  cancel-in-progress: false
+
+jobs:
+  lessons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install wordfreq
+        run: pip install wordfreq
+
+      - name: Fetch new videos
+        run: python3 tools/fetch_candidates.py --nasa-items "${{ github.event.inputs.nasa_items || '400' }}"
+
+      - name: Write lessons
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/generate_lessons.py --max "${{ github.event.inputs.max_lessons || '150' }}"
+
+      - name: Commit
+        if: always()
+        run: |
+          git config user.name "english-train-bot"
+          git config user.email "english-train-bot@users.noreply.github.com"
+          git add content
+          if git diff --cached --quiet; then
+            echo "Niente di nuovo."
+            exit 0
+          fi
+          git commit -m "Lezioni del $(date +%F)"
+          for i in 1 2 3; do
+            git pull --rebase && git push && exit 0
+            sleep 5
+          done
+          exit 1

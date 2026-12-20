@@ -3,10 +3,10 @@ import SwiftData
 import UIKit
 import WebKit
 
-// MARK: - Spezzoni di ascolto (EnglishTrain/Content/clips.json)
+// MARK: - Lezioni di ascolto (EnglishTrain/Content/clips.json + content/lessons/ sul repo)
 
-/// Uno spezzone di 1–2,5 minuti da NASA o Wikimedia Commons, con i suoi esercizi.
-/// I file vengono preparati a mano partendo da content/candidates/ e inclusi nell'app.
+/// Uno spezzone di 1–2,5 minuti da NASA o Wikimedia Commons, oppure 6–8 frasi registrate
+/// su Tatoeba (solo audio, una registrazione per frase), con i suoi esercizi.
 struct ListeningClip: Codable, Identifiable {
     struct Keyword: Codable, Hashable {
         let term: String
@@ -31,6 +31,8 @@ struct ListeningClip: Codable, Identifiable {
         let translation: String?
         let start: Double
         let end: Double
+        /// Solo per le lezioni Tatoeba: la registrazione di questa frase. I tempi sono allora 0, 1, 2…
+        let audio: String?
     }
 
     let id: String
@@ -55,32 +57,16 @@ struct ListeningClip: Codable, Identifiable {
 
     var cefr: CEFRLevel { CEFRLevel.allCases.first { $0.code == level } ?? .b1 }
     var url: URL? { URL(string: mediaURL) }
-    var sourceName: String { source == "nasa" ? "NASA" : "Wikimedia Commons" }
-}
-
-enum ClipLibrary {
-    static let all: [ListeningClip] = {
-        guard let url = Bundle.main.url(forResource: "clips", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let clips = try? JSONDecoder().decode([ListeningClip].self, from: data) else { return [] }
-        return clips
-    }()
-
-    /// Lo spezzone del giorno: uguale per tutti gli utenti dello stesso livello.
-    static func today(level: CEFRLevel, date: Date = .now) -> ListeningClip? {
-        let sorted = all.sorted { $0.id < $1.id }
-        var pool = sorted.filter { $0.cefr == level }
-        if pool.isEmpty {
-            // Il livello più vicino disponibile.
-            let distances = Set(sorted.map { abs($0.cefr.rawValue - level.rawValue) })
-            if let nearest = distances.min() {
-                pool = sorted.filter { abs($0.cefr.rawValue - level.rawValue) == nearest }
-            }
+    var sourceName: String {
+        switch source {
+        case "nasa": "NASA"
+        case "tatoeba": "Tatoeba"
+        default: "Wikimedia Commons"
         }
-        guard !pool.isEmpty else { return nil }
-        let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
-        return pool[day % pool.count]
     }
+    /// Le registrazioni frase per frase (vuoto per i video).
+    var playlist: [String] { transcript.compactMap(\.audio) }
+    var isAudioOnly: Bool { !playlist.isEmpty }
 }
 
 // MARK: - Player video (HTML5 in una WKWebView: legge MP4 e WebM)
@@ -96,6 +82,8 @@ struct MediaPlayerView: UIViewRepresentable {
     let url: URL
     let poster: Double
     let command: MediaCommand?
+    /// Se c'è, si suona una registrazione per frase: start/end sono numeri di frase.
+    var playlist: [String] = []
 
     final class Coordinator {
         var last: MediaCommand?
@@ -123,20 +111,45 @@ struct MediaPlayerView: UIViewRepresentable {
 
     private var html: String {
         let source = (try? String(data: JSONEncoder().encode(url.absoluteString), encoding: .utf8)) ?? "\"\""
+        let list = (try? String(data: JSONEncoder().encode(playlist), encoding: .utf8)) ?? "[]"
         return """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>html,body{margin:0;background:#000;height:100%}video{width:100%;height:100%;object-fit:contain;background:#000}</style>
+        <style>html,body{margin:0;background:#000;height:100%}video{width:100%;height:100%;object-fit:contain;background:#000}
+        .audio body,.audio{background:#012169}.audio video{opacity:0}
+        #badge{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:#F7F6F2;font:600 15px -apple-system;letter-spacing:.5px}
+        .audio #badge{display:flex}</style>
         </head><body>
         <video id="v" playsinline webkit-playsinline preload="metadata" controls></video>
+        <div id="badge">🎧 Voci reali da Tatoeba</div>
         <script>
         var v = document.getElementById('v');
         var stopAt = null;
+        var list = \(list);
+        var queue = [];
         v.src = \(source);
-        v.addEventListener('loadedmetadata', function () { if (v.currentTime < \(poster)) { v.currentTime = \(poster); } });
+        if (list.length) { document.documentElement.className = 'audio'; v.controls = false; }
+        v.addEventListener('ended', function () {
+          if (queue.length) { v.src = queue.shift(); v.play(); }
+        });
+        v.addEventListener('loadedmetadata', function () {
+          if (list.length) { v.playbackRate = v.defaultPlaybackRate; return; }
+          if (v.currentTime < \(poster)) { v.currentTime = \(poster); }
+        });
         v.addEventListener('timeupdate', function () {
           if (stopAt !== null && v.currentTime >= stopAt) { v.pause(); stopAt = null; }
         });
         function playSegment(start, end, rate) {
+          if (list.length) {
+            var from = Math.max(0, Math.floor(start));
+            var to = Math.min(list.length, Math.max(from + 1, Math.ceil(end)));
+            stopAt = null;
+            queue = list.slice(from + 1, to);
+            v.src = list[from];
+            v.playbackRate = rate;
+            v.defaultPlaybackRate = rate;
+            v.play();
+            return;
+          }
           v.playbackRate = rate;
           v.currentTime = start;
           stopAt = end;
@@ -167,9 +180,12 @@ struct ListeningSessionView: View {
     }
 
     @Bindable var profile: UserProfile
+    /// nil = la lezione del giorno; altrimenti una lezione extra o da ripassare.
+    var clipID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
     @Query private var words: [Word]
+    @State private var store = LessonStore.shared
 
     @State private var clip: ListeningClip?
     @State private var phase: Phase = .prepare
@@ -189,9 +205,9 @@ struct ListeningSessionView: View {
 
             if let clip, let url = clip.url {
                 if phase != .cloze {
-                    MediaPlayerView(url: url, poster: clip.start, command: command)
+                    MediaPlayerView(url: url, poster: clip.start, command: command, playlist: clip.playlist)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .aspectRatio(clip.isAudioOnly ? 4 : 16 / 9, contentMode: .fit)
                     HStack(spacing: 6) {
                         Chip(text: clip.level, background: .etInk, foreground: .white)
                         Chip(text: clip.sourceName)
@@ -216,9 +232,12 @@ struct ListeningSessionView: View {
                     Image(systemName: "film.stack")
                         .font(.system(size: 40))
                         .foregroundStyle(Color.etMuted)
-                    Text("Gli ascolti del tuo livello sono in preparazione.")
+                    if store.isRefreshing {
+                        ProgressView()
+                    }
+                    Text(store.isRefreshing ? "Scarico le lezioni nuove…" : "Gli ascolti del tuo livello sono in preparazione.")
                         .font(.etTitle(18))
-                    Text("Nel frattempo puoi allenarti con “Completa il testo” e lo shadowing.")
+                    Text("Ogni notte ne arrivano di nuovi. Nel frattempo puoi allenarti con “Completa il testo” e lo shadowing.")
                         .font(.system(size: 15))
                         .foregroundStyle(Color.etMuted)
                         .multilineTextAlignment(.center)
@@ -229,10 +248,22 @@ struct ListeningSessionView: View {
         }
         .padding(20)
         .background(Color.etCream.ignoresSafeArea())
-        .onAppear { if clip == nil { clip = ClipLibrary.today(level: profile.level) } }
+        .task {
+            guard clip == nil else { return }
+            clip = pick()
+            if clip == nil {
+                await store.refresh(level: profile.level)
+                clip = pick()
+            }
+        }
     }
 
     private var rate: Double { slow ? 0.75 : 1 }
+
+    private func pick() -> ListeningClip? {
+        if let clipID { return store.clip(id: clipID) }
+        return store.today(level: profile.level)
+    }
 
     private func play(_ start: Double, _ end: Double) {
         command = MediaCommand(start: start, end: end, rate: rate)
@@ -260,7 +291,8 @@ struct ListeningSessionView: View {
     // Fase 1
     private func prepare(_ clip: ListeningClip) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Queste parole le sentirai nel video. Salvale nel ripasso se sono nuove.")
+            Text(clip.isAudioOnly ? "Queste parole le sentirai nelle frasi. Salvale nel ripasso se sono nuove."
+                                  : "Queste parole le sentirai nel video. Salvale nel ripasso se sono nuove.")
                 .font(.system(size: 14))
                 .foregroundStyle(Color.etMuted)
             ScrollView {
@@ -403,7 +435,10 @@ struct ListeningSessionView: View {
     }
 
     private func finish() {
-        profile.listeningsDone += 1
+        if let clip, !store.isDone(clip) {
+            profile.listeningsDone += 1
+            store.markDone(clip)
+        }
         profile.complete(.listening)
         phase = .done
     }
@@ -441,7 +476,7 @@ private struct ClipShadowingView: View {
         VStack(alignment: .leading, spacing: 12) {
             if lines.indices.contains(index) {
                 let line = lines[index]
-                Text("Frase \(index + 1) di \(lines.count): ascoltala e ripetila insieme al video.")
+                Text("Frase \(index + 1) di \(lines.count): ascoltala e ripetila insieme alla voce.")
                     .font(.system(size: 14))
                     .foregroundStyle(Color.etMuted)
                 VStack(alignment: .leading, spacing: 8) {

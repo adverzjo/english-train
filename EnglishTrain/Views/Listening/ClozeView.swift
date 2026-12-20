@@ -95,9 +95,9 @@ struct ClozeView: View {
                           counter: "\(blanks.count) parole") { close() }
 
             if case .clip(let clip) = source, let url = clip.url {
-                MediaPlayerView(url: url, poster: clip.start, command: command)
+                MediaPlayerView(url: url, poster: clip.start, command: command, playlist: clip.playlist)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .aspectRatio(clip.isAudioOnly ? 4 : 16 / 9, contentMode: .fit)
             }
 
             Chip(text: "COMPLETA IL TESTO")

@@ -10,7 +10,7 @@ enum ActiveScreen: Identifiable, Equatable {
     case word(String, autoplay: Bool)
     case fillBlank
     case writeSentence
-    case listening
+    case listening(String?)
     case shadowing
     case cloze
 
@@ -19,7 +19,7 @@ enum ActiveScreen: Identifiable, Equatable {
         case .word(let term, _): "word-\(term)"
         case .fillBlank: "fillBlank"
         case .writeSentence: "writeSentence"
-        case .listening: "listening"
+        case .listening(let id): "listening-\(id ?? "today")"
         case .shadowing: "shadowing"
         case .cloze: "cloze"
         }
@@ -51,11 +51,17 @@ struct RootView: View {
             SeedData.seedIfNeeded(context)
             handle(notifications.pendingAction)
         }
+        .task(id: profiles.first?.level) {
+            if let level = profiles.first?.level { await LessonStore.shared.refresh(level: level) }
+        }
         .onChange(of: notifications.pendingAction) { _, action in
             handle(action)
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await refreshNotifications() } }
+            if phase == .active {
+                Task { await refreshNotifications() }
+                if let level = profiles.first?.level { Task { await LessonStore.shared.refresh(level: level) } }
+            }
         }
     }
 
@@ -119,8 +125,8 @@ struct MainTabs: View {
                 FillBlankExerciseView(profile: profile)
             case .writeSentence:
                 WriteSentenceView(profile: profile)
-            case .listening:
-                ListeningSessionView(profile: profile)
+            case .listening(let id):
+                ListeningSessionView(profile: profile, clipID: id)
             case .shadowing:
                 ShadowingView(profile: profile)
             case .cloze:
