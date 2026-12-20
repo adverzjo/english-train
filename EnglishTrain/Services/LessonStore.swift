@@ -9,6 +9,8 @@ final class LessonStore {
     static let shared = LessonStore()
 
     private(set) var clips: [ListeningClip] = []
+    private(set) var culture: [CultureLesson] = []
+    private(set) var cultureDoneIDs: [String]
     private(set) var isRefreshing = false
     /// In ordine di completamento.
     private(set) var completedIDs: [String]
@@ -24,6 +26,7 @@ final class LessonStore {
 
     private init() {
         completedIDs = defaults.stringArray(forKey: doneKey) ?? []
+        cultureDoneIDs = defaults.stringArray(forKey: "culture.done") ?? []
         reload()
     }
 
@@ -79,9 +82,41 @@ final class LessonStore {
         return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
     }
 
+    // MARK: Modi di fare
+
+    func cultureLesson(id: String) -> CultureLesson? { culture.first { $0.id == id } }
+    func isDone(_ lesson: CultureLesson) -> Bool { cultureDoneIDs.contains(lesson.id) }
+
+    /// Una lezione mai vista, del tuo livello o di quelli vicini; quella del giorno resta fissa fino a mezzanotte.
+    func todayCulture(level: CEFRLevel, date: Date = .now) -> CultureLesson? {
+        let key = "culture.today.\(level.code).\(Self.dayStamp(date))"
+        if let id = defaults.string(forKey: key), let lesson = cultureLesson(id: id) { return lesson }
+        let fresh = culture.filter { !cultureDoneIDs.contains($0.id) }
+        for distance in 0...5 {
+            for candidate in [level.rawValue + distance, level.rawValue - distance] {
+                if let found = fresh.first(where: { $0.cefr.rawValue == candidate }) {
+                    defaults.set(found.id, forKey: key)
+                    return found
+                }
+            }
+        }
+        return nil
+    }
+
+    func markDone(_ lesson: CultureLesson) {
+        guard !cultureDoneIDs.contains(lesson.id) else { return }
+        cultureDoneIDs.append(lesson.id)
+        defaults.set(cultureDoneIDs, forKey: "culture.done")
+    }
+
+    var cultureCompleted: [CultureLesson] { cultureDoneIDs.reversed().compactMap { cultureLesson(id: $0) } }
+
     // MARK: Scaricamento dal repo
 
-    private struct Manifest: Decodable { let files: [String: [String]] }
+    private struct Manifest: Decodable {
+        let files: [String: [String]]
+        let culture: [String: [String]]?
+    }
 
     /// Scarica i file nuovi del tuo livello e di quelli vicini. I file non cambiano mai: ognuno si scarica una volta.
     func refresh(level: CEFRLevel) async {
@@ -98,6 +133,15 @@ final class LessonStore {
         let wanted = CEFRLevel.allCases.filter { abs($0.rawValue - level.rawValue) <= 1 }.map(\.code)
         var changed = false
         for code in wanted {
+            for path in manifest.culture?[code] ?? [] {
+                let local = folder.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_"))
+                if FileManager.default.fileExists(atPath: local.path) { continue }
+                guard let (fileData, response) = try? await URLSession.shared.data(from: base.appendingPathComponent(path)),
+                      (response as? HTTPURLResponse)?.statusCode == 200,
+                      (try? JSONDecoder().decode([CultureLesson].self, from: fileData)) != nil else { continue }
+                try? fileData.write(to: local, options: .atomic)
+                changed = true
+            }
             for path in manifest.files[code] ?? [] {
                 let local = folder.appendingPathComponent(path.replacingOccurrences(of: "/", with: "_"))
                 if FileManager.default.fileExists(atPath: local.path) { continue }
@@ -119,8 +163,18 @@ final class LessonStore {
             all += bundled
         }
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let sorted = files.filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+        var cultureAll: [CultureLesson] = []
+        for file in sorted where file.lastPathComponent.hasPrefix("culture_") {
+            if let data = try? Data(contentsOf: file),
+               let lessons = try? JSONDecoder().decode([CultureLesson].self, from: data) {
+                cultureAll += lessons
+            }
+        }
+        var seenCulture = Set<String>()
+        culture = cultureAll.filter { seenCulture.insert($0.id).inserted }
         // I nomi contengono la data: in ordine di nome le lezioni arrivano dalla più vecchia.
-        for file in files.filter({ $0.pathExtension == "json" }).sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+        for file in sorted where !file.lastPathComponent.hasPrefix("culture_") {
             if let data = try? Data(contentsOf: file),
                let lessons = try? JSONDecoder().decode([ListeningClip].self, from: data) {
                 all += lessons

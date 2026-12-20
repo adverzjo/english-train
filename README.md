@@ -66,8 +66,8 @@ Codemagic (`codemagic.yaml`) resta come alternativa.
 
 Ogni notte il workflow **Nightly lessons** (`.github/workflows/lessons-nightly.yml`):
 
-1. cerca nuovi video con sottotitoli su NASA e Wikimedia Commons (`tools/fetch_candidates.py`, pool in `content/candidates/pool.json`, i video già visti non si ricontrollano);
-2. scrive le lezioni con GitHub Models (`tools/generate_lessons.py`): gratis, nessuna chiave, basta `permissions: models: read`. Per A1–B1 usa gruppi di frasi registrate su Tatoeba;
+1. cerca nuovi video con sottotitoli su NASA, Wikimedia Commons e Internet Archive (`tools/fetch_candidates.py`, pool in `content/candidates/pool.json`, i video già visti non si ricontrollano);
+2. scrive le lezioni con modelli AI gratuiti (`tools/generate_lessons.py`): segreti `GROQ_API_KEY` (console.groq.com) e/o `GEMINI_API_KEY` (aistudio.google.com), che restano su GitHub. Per A1–B1 usa gruppi di frasi registrate su Tatoeba; una lezione su quattro è sui "modi di fare" dei madrelingua (cultura, modi di dire, significati nascosti);
 3. salva le lezioni in `content/lessons/<LIVELLO>/` e aggiorna `content/lessons/manifest.json`.
 
 L'app scarica il manifest da raw.githubusercontent.com, prende i file nuovi del tuo livello e di quelli vicini, e non ripropone mai come nuova una lezione già fatta (finisce in "Da ripassare").

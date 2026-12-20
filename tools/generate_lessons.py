@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trasforma i candidati in lezioni di ascolto complete, usando GitHub Models (gratis, nessuna chiave).
+"""Trasforma i candidati in lezioni di ascolto complete, con modelli AI gratuiti (Groq, Gemini).
 
 - B1–C2: spezzoni NASA / Wikimedia Commons / Internet Archive da content/candidates/pool.json.
 - A1–B1: gruppi di 8 frasi registrate da persone reali su Tatoeba, su un tema.
@@ -11,8 +11,8 @@ Le lezioni già fatte sono in content/lessons/index.json e non vengono mai rigen
 Uscita: content/lessons/<LIVELLO>/<data>-<run>.json e content/lessons/manifest.json,
 che l'app scarica da raw.githubusercontent.com.
 
-Uso (in GitHub Actions, con permissions: models: read):
-  GITHUB_TOKEN=... python3 tools/generate_lessons.py --max 150
+Uso (in GitHub Actions, chiavi dai segreti del repo):
+  GROQ_API_KEY=... GEMINI_API_KEY=... python3 tools/generate_lessons.py --max 1000
 """
 import argparse
 import datetime as dt
@@ -27,15 +27,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-ENDPOINT = "https://models.github.ai/inference/chat/completions"
-# Ogni modello di GitHub Models ha la sua quota gratuita giornaliera: finita una, si passa al successivo.
+# Servizi gratuiti (senza carta), compatibili con l'API di OpenAI. Si usano quelli di cui c'è la chiave
+# nei segreti del repo. Ogni modello ha la sua quota giornaliera: finita una, si passa al successivo.
 # I nomi che non esistono (più) vengono saltati da soli.
-MODELS = [m for m in os.environ.get("LESSON_MODELS", ",".join([
-    "openai/gpt-4.1", "openai/gpt-4o",                      # migliori, quota piccola
-    "openai/gpt-4.1-mini", "openai/gpt-4o-mini",            # buoni, quota più ampia
-    "meta/Llama-3.3-70B-Instruct", "mistral-ai/mistral-medium-2505",
-    "openai/gpt-4.1-nano", "microsoft/Phi-4",
-])).split(",") if m]
+PROVIDERS = [
+    ("groq", "https://api.groq.com/openai/v1/chat/completions", "GROQ_API_KEY",
+     ["openai/gpt-oss-120b", "qwen/qwen3-32b", "meta-llama/llama-4-maverick-17b-128e-instruct",
+      "openai/gpt-oss-20b", "meta-llama/llama-4-scout-17b-16e-instruct"]),
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "GEMINI_API_KEY",
+     ["gemini-flash-latest", "gemini-flash-lite-latest"]),
+]
 LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"]
 THEMES = ["tecnologia", "scienza", "business", "carriera", "quotidiano"]
 USER_AGENT = "EnglishTrainContentBot/0.2 (https://github.com/adverzjo/english-train)"
@@ -98,7 +99,7 @@ def stable_shuffle(options, seed):
 
 def parse_json_object(text):
     """Accetta anche JSON dentro ```json ... ``` o con testo prima e dopo."""
-    text = text.strip()
+    text = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
     try:
         return json.loads(text)
@@ -117,37 +118,32 @@ class OutOfQuota(Exception):
 
 
 class Generator:
-    def __init__(self, token):
-        self.token = token
-        self.models = MODELS[:]
+    def __init__(self):
+        self.models = []  # (servizio, endpoint, chiave, modello)
+        for name, endpoint, env, models in PROVIDERS:
+            key = os.environ.get(env, "").strip()
+            if key:
+                self.models += [(name, endpoint, key, m) for m in models]
+        self.no_json_mode = set()
+        self.no_reasoning_params = set()
         self.calls = 0
-        self.headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-
-    def probe(self):
-        """Una richiesta minima per vedere subito se GitHub Models risponde come ci aspettiamo."""
-        payload = json.dumps({"model": self.models[0], "max_tokens": 5,
-                              "messages": [{"role": "user", "content": "Say OK"}]}).encode()
-        req = urllib.request.Request(ENDPOINT, data=payload, method="POST",
-                                     headers={"User-Agent": USER_AGENT, **self.headers})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                body = r.read().decode("utf-8", "replace")
-                print(f"Prova GitHub Models: HTTP {r.status}, {r.headers.get('content-type')}, {body[:300]!r}")
-        except urllib.error.HTTPError as e:
-            print(f"Prova GitHub Models: HTTP {e.code}, {e.read().decode('utf-8', 'replace')[:300]!r}")
 
     def ask(self, system, user):
         while self.models:
-            model = self.models[0]
+            provider, endpoint, key, model = self.models[0]
+            payload = {
+                "model": model, "temperature": 0.4, "max_tokens": 4000,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            }
+            if model not in self.no_json_mode:
+                payload["response_format"] = {"type": "json_object"}
+            if model not in self.no_reasoning_params:
+                if "gpt-oss" in model:
+                    payload["reasoning_effort"] = "low"
+                if model.startswith("qwen/"):
+                    payload["reasoning_format"] = "hidden"
             try:
-                res = http_json(ENDPOINT, {
-                    "model": model,
-                    "temperature": 0.4,
-                    "max_tokens": 3500,
-                    "response_format": {"type": "json_object"},
-                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                }, self.headers)
+                res = http_json(endpoint, payload, {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
                 self.calls += 1
                 text = res["choices"][0]["message"].get("content") or ""
                 parsed = parse_json_object(text)
@@ -155,27 +151,33 @@ class Generator:
                     print(f"{model}: risposta non JSON: {text[:200]!r}", file=sys.stderr)
                 return parsed
             except urllib.error.HTTPError as e:
-                body = e.read().decode("utf-8", "replace")[:300]
+                body = e.read().decode("utf-8", "replace")[:400]
                 if e.code == 429:
-                    wait = int(e.headers.get("retry-after") or 0)
+                    wait = int(float(e.headers.get("retry-after") or 0))
                     if 0 < wait <= 90:  # limite al minuto: aspetto e riprovo
                         time.sleep(wait + 1)
                         continue
-                    print(f"{model}: limite giornaliero raggiunto ({body})", file=sys.stderr)
+                    print(f"{provider} {model}: quota finita ({body[:160]})", file=sys.stderr)
                     self.models.pop(0)
                     continue
-                if e.code in (400, 422):
-                    print(f"{model}: richiesta rifiutata: {body}", file=sys.stderr)
+                if e.code == 400 and "response_format" in body and model not in self.no_json_mode:
+                    self.no_json_mode.add(model)  # il modello non supporta la modalità JSON: riprovo senza
+                    continue
+                if e.code == 400 and "reasoning" in body and model not in self.no_reasoning_params:
+                    self.no_reasoning_params.add(model)  # parametro non accettato: riprovo senza
+                    continue
+                if e.code in (400, 422) and "json_validate_failed" in body:
                     return None
-                if e.code in (401, 403, 404):
-                    print(f"{model}: non disponibile ({e.code}): {body}", file=sys.stderr)
+                if e.code in (401, 403, 404) or (e.code == 400 and ("model" in body and ("not" in body or "decommissioned" in body))):
+                    print(f"{provider} {model}: non disponibile ({e.code}): {body[:200]}", file=sys.stderr)
                     self.models.pop(0)
                     continue
-                print(f"{model}: errore {e.code}: {body}", file=sys.stderr)
-                time.sleep(10)
+                print(f"{provider} {model}: errore {e.code}: {body[:200]}", file=sys.stderr)
+                time.sleep(5)
                 return None
             except (json.JSONDecodeError, KeyError, IndexError, urllib.error.URLError, TimeoutError) as e:
-                print(f"{model}: risposta non valida: {e}", file=sys.stderr)
+                print(f"{provider} {model}: risposta non valida: {e}", file=sys.stderr)
+                time.sleep(5)
                 return None
         raise OutOfQuota()
 
@@ -305,6 +307,95 @@ def assemble(raw, cand, lines, level, translations):
     return lesson, None
 
 
+# ---------- Modi di fare: cultura, modi di dire, sfumature ----------
+
+CULTURE_TOPICS = [
+    "British understatement (not bad, quite good, a bit of a problem)", "saying no politely without saying no",
+    "indirect feedback: what 'interesting' and 'with the greatest respect' really mean",
+    "small talk about the weather", "queuing and waiting your turn", "the many uses of 'sorry'",
+    "please, thank you and cheers", "making polite requests (Would you mind..., I was wondering if...)",
+    "disagreeing politely in a meeting", "email etiquette: greetings, tone and sign-offs",
+    "first names, titles and how to address people", "personal space, kisses and handshakes",
+    "punctuality: work, dinners and parties", "vague invitations ('we must have lunch sometime')",
+    "pub etiquette: buying rounds", "tipping in the UK and in the US", "complaining politely in a shop or restaurant",
+    "talking about money, salary and prices", "irony, sarcasm and dry humour", "self-deprecating humour",
+    "giving and accepting compliments", "phone and video call etiquette", "job interview etiquette",
+    "networking events and introducing yourself", "being a guest at someone's home",
+    "office life: the kitchen, tea rounds and birthdays", "interrupting and taking turns in conversation",
+    "giving bad news gently", "asking for help at work", "'How are you?' is not really a question",
+    "British vs American habits and words", "friendly slang: mate, brilliant, cheers, awesome",
+    "texting and chat abbreviations", "hedging and softening words (a bit, sort of, perhaps)",
+    "topics to avoid with people you just met", "the long British goodbye", "negotiating politely",
+    "giving and receiving feedback at work", "public transport etiquette", "making friends as an adult",
+    "sport small talk (football, cricket, baseball)", "apologising for real vs politeness",
+    "what Italians do that can surprise native speakers", "idioms used at work (touch base, ballpark figure)",
+    "idioms from everyday life (piece of cake, under the weather)", "phrasal verbs people use all the time",
+    "saying yes but meaning maybe", "showing interest: active listening phrases",
+    "restaurant habits: ordering, splitting the bill", "celebrations: Christmas, Thanksgiving, bank holidays",
+]
+CULTURE_LEVELS = ["A2", "B1", "B2", "C1", "C2"]
+CULTURE_VARIANTS = 3
+
+CULTURE_SYSTEM = """You write short lessons for Italian speakers about how native English speakers really behave and talk:
+culture, politeness, idioms, hidden meanings and differences with Italian habits.
+Answer ONLY with a JSON object with exactly these keys:
+{
+ "title": "short Italian title (max 7 words)",
+ "intro": "2-4 sentences in Italian explaining the point, with a concrete comparison to how Italians do it",
+ "phrases": 4 objects {"phrase": an English phrase native speakers really use,
+            "literal": its literal meaning in Italian, "meaning": what it really means or implies, in Italian},
+ "scenarios": 3 objects {"situation": a short realistic situation in Italian,
+              "line": what the native speaker says, in English (or "" if none),
+              "question": the question in Italian (e.g. what do they really mean? what is the best reply?),
+              "correct": the right answer, "wrong": [2 plausible wrong answers],
+              "explanation": 1-2 sentences in Italian explaining why}
+}
+Rules: be accurate and not stereotyped (say when it is British, American or general); English must match the
+learner's level; answers similar in length (max 16 words); replies the learner could say must be in English;
+do not repeat phrases from the 'avoid' list."""
+
+
+def culture_jobs(index):
+    done = index.setdefault("culture_done", {})
+    for variant in range(CULTURE_VARIANTS):
+        for t, topic in enumerate(CULTURE_TOPICS):
+            for level in CULTURE_LEVELS:
+                key = f"{t}|{level}|{variant}"
+                if key not in done:
+                    yield key, topic, level
+
+
+def make_culture(gen, index, key, topic, level):
+    used = index.setdefault("culture_phrases", {}).setdefault(topic, [])
+    user = (f"Learner level: {level}\nTopic: {topic}\n"
+            f"Avoid these phrases (already taught): {', '.join(used[-40:]) or 'none'}")
+    raw = gen.ask(CULTURE_SYSTEM, user)
+    if not isinstance(raw, dict):
+        return None, "risposta vuota"
+    phrases = []
+    for p in raw.get("phrases") or []:
+        if isinstance(p, dict) and all(str(p.get(k, "")).strip() for k in ("phrase", "literal", "meaning")):
+            if p["phrase"].strip().lower() not in {u.lower() for u in used}:
+                phrases.append({k: str(p[k]).strip() for k in ("phrase", "literal", "meaning")})
+    scenarios = []
+    for i, sc in enumerate(raw.get("scenarios") or []):
+        if not isinstance(sc, dict):
+            continue
+        q = build_question({"prompt": sc.get("question"), "translation": sc.get("situation"),
+                            "correct": sc.get("correct"), "wrong": sc.get("wrong")}, [], key + str(i), whole=(0, 0))
+        if q and str(sc.get("explanation", "")).strip():
+            scenarios.append({"situation": str(sc.get("situation")).strip(), "line": str(sc.get("line") or "").strip() or None,
+                              "question": q["prompt"], "options": q["options"], "correctIndex": q["correctIndex"],
+                              "explanation": str(sc["explanation"]).strip()})
+    title, intro = str(raw.get("title", "")).strip(), str(raw.get("intro", "")).strip()
+    if len(phrases) < 2 or len(scenarios) < 2 or not title or not intro:
+        return None, "contenuto incompleto"
+    lesson_id = "culture-" + hashlib.sha1(key.encode()).hexdigest()[:10]
+    used += [p["phrase"] for p in phrases]
+    return {"id": lesson_id, "level": level, "topic": topic, "title": title[:60], "intro": intro,
+            "phrases": phrases[:5], "scenarios": scenarios[:4]}, None
+
+
 # ---------- Tatoeba ----------
 
 def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
@@ -364,9 +455,10 @@ def main():
     parser.add_argument("--target", type=int, default=1000, help="lezioni desiderate per livello")
     args = parser.parse_args()
 
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        sys.exit("Manca GITHUB_TOKEN (nel workflow serve permissions: models: read).")
+    gen = Generator()
+    if not gen.models:
+        print("Nessuna chiave: aggiungi il segreto GROQ_API_KEY (console.groq.com, gratis) o GEMINI_API_KEY.")
+        return
 
     index = load(os.path.join(args.out, "index.json"), {"done": {}, "rejected": [], "tatoeba_sentences": []})
     for clip in load(args.bundled, []):
@@ -385,11 +477,11 @@ def main():
         if c["id"] not in index["done"] and c["id"] not in rejected and c["estimated_level"] in video_queue:
             video_queue[c["estimated_level"]].append(c)
 
-    gen = Generator(token)
-    gen.probe()
     rnd = random.Random(dt.date.today().toordinal())
     run_tag = f"{dt.date.today().isoformat()}-{os.environ.get('GITHUB_RUN_NUMBER', 'local')}"
     produced = {lv: [] for lv in LEVELS}
+    culture_made = {lv: [] for lv in LEVELS}
+    culture_queue = culture_jobs(index)
     made = failures = 0
     nonlocal_state = {"part": 1}
 
@@ -400,6 +492,13 @@ def main():
                 rel = f"{lv}/{run_tag}-{nonlocal_state['part']}.json"
                 save(os.path.join(args.out, rel), lessons, compact=True)
                 manifest["files"].setdefault(lv, []).append(rel)
+        for lv, lessons in culture_made.items():
+            if lessons:
+                rel = f"culture/{lv}/{run_tag}-{nonlocal_state['part']}.json"
+                save(os.path.join(args.out, rel), lessons, compact=True)
+                manifest.setdefault("culture", {}).setdefault(lv, []).append(rel)
+            lessons.clear()
+        manifest["cultureCount"] = len(index.get("culture_done", {}))
         manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
         save(os.path.join(args.out, "manifest.json"), manifest)
@@ -427,6 +526,22 @@ def main():
 
     try:
         while made < args.max and failures < 25 and not (made == 0 and failures >= 6):
+            # Una lezione su quattro è sui modi di fare.
+            if made % 4 == 3:
+                job = next(culture_queue, None)
+                if job:
+                    key, topic, clevel = job
+                    lesson, why = make_culture(gen, index, key, topic, clevel)
+                    if lesson:
+                        culture_made[clevel].append(lesson)
+                        index["culture_done"][key] = lesson["id"]
+                        made += 1
+                        print(f"[{made}] modi di fare {clevel} {lesson['title']}")
+                    else:
+                        failures += 1
+                        print(f"scartata cultura {key}: {why}")
+                    time.sleep(4)
+                    continue
             level, cand = next_job()
             if not cand:
                 print("Niente altro da generare.")
@@ -451,7 +566,7 @@ def main():
             if made % 50 == 0:
                 flush()  # salva man mano: se il giro si interrompe, il lavoro fatto resta
     except OutOfQuota:
-        print("Quota giornaliera di GitHub Models finita: riprendo domani.")
+        print("Quote gratuite di oggi finite: riprendo domani.")
 
     flush()
 

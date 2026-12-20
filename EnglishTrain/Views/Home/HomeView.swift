@@ -28,6 +28,7 @@ struct HomeView: View {
                             }
                         }
                     }
+                    CultureCard(profile: profile) { open(.culture(nil)) }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)

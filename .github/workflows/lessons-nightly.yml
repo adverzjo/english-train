@@ -2,7 +2,8 @@ name: Nightly lessons
 
 # Ogni notte:
 #  1. cerca nuovi video con sottotitoli su NASA e Wikimedia Commons (senza ricontrollare quelli già visti),
-#  2. scrive le lezioni con GitHub Models (gratis, nessuna chiave: basta permissions models: read),
+#  2. scrive le lezioni con modelli AI gratuiti: segreti GROQ_API_KEY (console.groq.com) e/o GEMINI_API_KEY
+#     (aistudio.google.com). Le chiavi restano su GitHub, non finiscono nell'app.
 #  3. salva tutto in content/ — l'app lo scarica da sola, senza aggiornamenti.
 # Avvio manuale: Actions → Nightly lessons → Run workflow.
 on:
@@ -27,7 +28,6 @@ on:
 
 permissions:
   contents: write
-  models: read
 
 concurrency:
   group: nightly-lessons
@@ -52,7 +52,8 @@ jobs:
 
       - name: Write lessons
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 tools/generate_lessons.py --max "${{ github.event.inputs.max_lessons || '1000' }}"
 
       - name: Commit

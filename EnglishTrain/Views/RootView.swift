@@ -13,6 +13,7 @@ enum ActiveScreen: Identifiable, Equatable {
     case listening(String?)
     case shadowing
     case cloze
+    case culture(String?)
 
     var id: String {
         switch self {
@@ -22,6 +23,7 @@ enum ActiveScreen: Identifiable, Equatable {
         case .listening(let id): "listening-\(id ?? "today")"
         case .shadowing: "shadowing"
         case .cloze: "cloze"
+        case .culture(let id): "culture-\(id ?? "today")"
         }
     }
 }
@@ -131,6 +133,8 @@ struct MainTabs: View {
                 ShadowingView(profile: profile)
             case .cloze:
                 ClozeView(profile: profile, source: .tatoeba)
+            case .culture(let id):
+                CultureView(profile: profile, lessonID: id)
             }
         }
     }
