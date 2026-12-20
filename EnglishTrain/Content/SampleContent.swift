@@ -132,30 +132,6 @@ enum SampleContent {
         .init(text: "It is not about winning, it is about taking part.", translation: "Non conta vincere, conta partecipare.", level: .b2, source: "Common Voice", accent: "UK", audioURL: nil, credit: nil),
         .init(text: "Despite the rain, the streets were surprisingly crowded.", translation: "Nonostante la pioggia, le strade erano sorprendentemente affollate.", level: .b2, source: "LibriVox", accent: "UK", audioURL: nil, credit: nil)
     ]
-
-    // MARK: Ascolto (video YouTube, scelto e analizzato da ListeningProvider)
-
-    struct ListeningQuestion: Identifiable {
-        let id = UUID()
-        let prompt: String
-        let translation: String
-        let options: [String]
-        let correctIndex: Int
-        /// Secondo del video in cui si trova la risposta.
-        let timestamp: Double
-    }
-
-    struct ListeningItem: Identifiable {
-        let id = UUID()
-        let title: String
-        let youtubeID: String
-        let level: CEFRLevel
-        let accent: String
-        let topic: String
-        let questions: [ListeningQuestion]
-        /// Pezzo di trascrizione per l'esercizio "Completa il testo".
-        var transcript: [ClozeLine] = []
-    }
 }
 
 enum SeedData {

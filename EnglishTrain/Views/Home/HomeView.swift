@@ -104,7 +104,7 @@ struct HomeView: View {
             if let word = wordOfDay { open(.word(word.term, autoplay: false)) }
         case .fillBlank: open(.fillBlank)
         case .writeSentence: open(.writeSentence)
-        case .listening: open(Secrets.hasListeningKeys ? .listening : .cloze)
+        case .listening: open(.listening)
         case .shadowing: open(.shadowing)
         }
     }

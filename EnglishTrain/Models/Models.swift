@@ -95,7 +95,7 @@ enum DailyTask: String, CaseIterable, Identifiable {
         case .wordOfDay: "Parola del giorno"
         case .fillBlank: "Lessico · Completa la frase"
         case .writeSentence: "Lessico · Scrivi una frase"
-        case .listening: Secrets.hasListeningKeys ? "Ascolto · Video" : "Ascolto · Completa il testo"
+        case .listening: "Ascolto del giorno"
         case .shadowing: "Shadowing"
         }
     }
@@ -105,7 +105,7 @@ enum DailyTask: String, CaseIterable, Identifiable {
         case .wordOfDay: "1 min"
         case .fillBlank: "6 domande · 2 min"
         case .writeSentence: "Con correzione · 2 min"
-        case .listening: Secrets.hasListeningKeys ? "Video con domande · 3 min" : "Frasi reali con parole mancanti · 3 min"
+        case .listening: "Video con sottotitoli in 6 fasi · 8 min"
         case .shadowing: "5 frasi · 4 min"
         }
     }

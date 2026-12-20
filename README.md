@@ -13,31 +13,24 @@ Il progetto usa una cartella sincronizzata: ogni file che aggiungi dentro `Engli
 
 Se Xcode non apre il progetto, crea un nuovo progetto iOS “App” (SwiftUI, SwiftData disattivato) chiamato EnglishTrain e trascinaci dentro la cartella `EnglishTrain/`. Poi aggiungi nelle impostazioni del target le due voci di Info: *Privacy – Microphone Usage Description* e *Privacy – Speech Recognition Usage Description*.
 
-## Da dove arrivano i contenuti (in automatico)
+## Da dove arrivano i contenuti
 
-| Contenuto | Fonte | Serve una chiave? |
+| Contenuto | Fonte | Chiavi? |
 |---|---|---|
-| Pronuncia delle parole | Free Dictionary API → registrazioni reali da Wikimedia Commons, preferendo l'accento UK | No |
-| Frasi dello shadowing | Tatoeba: frasi registrate da persone reali, con traduzione italiana, della lunghezza giusta per il livello e, se possibile, con le parole che stai studiando | No |
-| Video dell'ascolto | YouTube Data API: video incorporabili, con sottotitoli, di durata media, cercati per livello | Sì |
-| Domande sul video | Gemini guarda il video dall'URL e scrive 3–5 domande con il secondo esatto della risposta e il livello stimato; i video non adatti vengono scartati | Sì |
+| Ascolto del giorno (video in 6 fasi) | NASA Image and Video Library e Wikimedia Commons, video con sottotitoli e licenza libera | No |
+| Pronuncia delle parole | Free Dictionary API e Wikimedia Commons (registrazioni reali) | No |
+| Shadowing e "Completa il testo" | Tatoeba: frasi registrate da persone reali, con traduzione italiana | No |
 
-Il video del giorno e le sue domande restano in memoria per tutta la giornata, e un video già usato non torna. Se sei offline, lo shadowing usa alcune frasi di riserva senza audio.
+### Come si aggiungono gli ascolti
 
-## Le due chiavi per i video
-
-Aggiungile come segreti del repository (`GEMINI_API_KEY` e `YOUTUBE_API_KEY`): il workflow le inserisce nell'app durante la build. Dove trovarle:
-
-1. **Gemini**: su aistudio.google.com → *Get API key*.
-2. **YouTube Data API v3**: su console.cloud.google.com crea un progetto, attiva *YouTube Data API v3*, poi *Credenziali → Crea chiave API*. Limitala alle app iOS con il tuo Bundle ID.
-
-Per provare l'app vanno bene lì. Prima di pubblicarla sullo store spostale su un backend, oppure usa Firebase AI Logic con App Check, perché una chiave dentro l'app si può estrarre.
+1. **Actions → Fetch listening candidates → Run workflow**: raccoglie gli spezzoni candidati (1–2,5 minuti) con trascrizione, velocità e livello stimato in `content/candidates/`.
+2. Dagli spezzoni scelti si scrivono gli esercizi (parole chiave, domanda generale, domande di dettaglio, frasi da completare, frasi per lo shadowing) in `EnglishTrain/Content/clips.json`.
+3. Alla build successiva entrano nell'app. Ogni giorno l'app propone lo spezzone del tuo livello, uguale per tutti gli utenti di quel livello.
 
 ## Licenze da mostrare
 
 - Le registrazioni di Tatoeba e Wikimedia hanno licenze Creative Commons diverse: l'app mostra autore e licenza sotto ogni audio. Usa solo l'audio che l'autore permette di riutilizzare.
-- I video restano su YouTube e vengono riprodotti con il player ufficiale.
-- L'origine del player YouTube in `YouTubePlayerView` è `https://englishtrain.app`: mettici il dominio del tuo sito quando ce l'hai.
+- I video NASA sono in genere di pubblico dominio; quelli di Wikimedia Commons hanno licenze libere (CC BY, CC BY-SA, CC0): l'app mostra autore e licenza in fondo alla trascrizione.
 
 ## Correzione delle frasi scritte
 

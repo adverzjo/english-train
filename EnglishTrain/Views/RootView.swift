@@ -120,7 +120,7 @@ struct MainTabs: View {
             case .writeSentence:
                 WriteSentenceView(profile: profile)
             case .listening:
-                ListeningView(profile: profile)
+                ListeningSessionView(profile: profile)
             case .shadowing:
                 ShadowingView(profile: profile)
             case .cloze:

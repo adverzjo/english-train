@@ -9,6 +9,8 @@ struct ClozeLine: Identifiable {
     /// Secondo del video in cui inizia la riga (solo per i video).
     let start: Double?
     let credit: String?
+    /// Fine della riga nel video (solo per i video).
+    var end: Double? = nil
 }
 
 /// Una parola della trascrizione: può essere un buco da riempire.
@@ -64,7 +66,7 @@ enum ClozeBuilder {
 struct ClozeView: View {
     enum Source {
         case tatoeba
-        case video(SampleContent.ListeningItem)
+        case clip(ListeningClip)
     }
 
     @Bindable var profile: UserProfile
@@ -79,7 +81,7 @@ struct ClozeView: View {
     @State private var checked = false
     @State private var loading = true
     @State private var player = AudioPlayer()
-    @State private var seekRequest: SeekRequest?
+    @State private var command: MediaCommand?
     @FocusState private var focused: UUID?
 
     private var blanks: [ClozeToken] { tokens.flatMap { $0 }.filter(\.isBlank) }
@@ -92,8 +94,8 @@ struct ClozeView: View {
             SessionHeader(progress: checked ? 1 : Double(answers.values.filter { !$0.isEmpty }.count) / Double(max(blanks.count, 1)),
                           counter: "\(blanks.count) parole") { close() }
 
-            if case .video(let item) = source {
-                YouTubePlayerView(videoID: item.youtubeID, seekRequest: seekRequest)
+            if case .clip(let clip) = source, let url = clip.url {
+                MediaPlayerView(url: url, poster: clip.start, command: command)
                     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
                     .aspectRatio(16 / 9, contentMode: .fit)
             }
@@ -219,7 +221,7 @@ struct ClozeView: View {
         if let url = line.audioURL {
             player.play(url: url, rate: 0.9)
         } else if let start = line.start {
-            seekRequest = SeekRequest(seconds: start)
+            command = MediaCommand(start: start, end: line.end ?? start + 8)
         }
     }
 
@@ -230,8 +232,12 @@ struct ClozeView: View {
         case .tatoeba:
             let sentences = await TatoebaService.sentences(level: profile.level, studying: Array(studying), count: 5)
             lines = sentences.map { ClozeLine(text: $0.text, audioURL: $0.audioURL, start: nil, credit: $0.credit) }
-        case .video(let item):
-            lines = item.transcript
+        case .clip(let clip):
+            lines = clip.clozeLines.compactMap { index in
+                guard clip.transcript.indices.contains(index) else { return nil }
+                let line = clip.transcript[index]
+                return ClozeLine(text: line.text, audioURL: nil, start: line.start, credit: nil, end: line.end)
+            }
         }
         tokens = lines.map { ClozeBuilder.tokens(for: $0.text, level: profile.level, studying: studying) }
         loading = false
@@ -240,8 +246,11 @@ struct ClozeView: View {
     private func check() {
         focused = nil
         checked = true
-        profile.listeningsDone += 1
-        profile.complete(.listening)
+        // Dentro l'ascolto del giorno il completamento lo segna la sessione.
+        if case .tatoeba = source {
+            profile.listeningsDone += 1
+            profile.complete(.listening)
+        }
     }
 
     private func close() {

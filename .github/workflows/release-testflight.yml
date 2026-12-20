@@ -140,23 +140,6 @@ jobs:
               sys.exit(1)
           PY
 
-      - name: Write API keys for videos
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          import os
-          path = "EnglishTrain/App/Secrets.swift"
-          text = open(path).read()
-          for name, var in (("geminiAPIKey", "GEMINI_API_KEY"), ("youtubeAPIKey", "YOUTUBE_API_KEY")):
-              value = "".join(c for c in os.environ.get(var, "").strip() if c not in '"\\')
-              text = text.replace(f'static let {name} = ""', f'static let {name} = "{value}"')
-          open(path, "w").write(text)
-          print("Gemini:", "presente" if os.environ.get("GEMINI_API_KEY") else "mancante (i video restano disattivati)")
-          print("YouTube:", "presente" if os.environ.get("YOUTUBE_API_KEY") else "mancante (i video restano disattivati)")
-          PY
-
       - name: Archive
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
