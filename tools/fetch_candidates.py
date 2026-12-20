@@ -338,8 +338,8 @@ def archive_candidates(seen, budget, offset):
     results = []
     inspected = 0
     stats = {"trovati": 0, "licenza": 0, "lingua": 0, "senza_sottotitoli": 0}
-    licence_q = ("(licenseurl:*publicdomain* OR licenseurl:*creativecommons.org/licenses/by/* "
-                 "OR licenseurl:*creativecommons.org/licenses/by-sa/*)")
+    # Le barre "/" rompono la ricerca: filtro largo qui, quello preciso (niente NC/ND) dopo.
+    licence_q = "(licenseurl:*publicdomain* OR licenseurl:*creativecommons*)"
     for theme, q in rotated(ARCHIVE_QUERIES, offset):
         if inspected >= budget:
             break
@@ -348,7 +348,7 @@ def archive_candidates(seen, budget, offset):
                 break
             try:
                 data = get_json("https://archive.org/advancedsearch.php", {
-                    "q": f'mediatype:movies AND (subject:"{q}" OR title:"{q}") AND {licence_q}',
+                    "q": f'mediatype:movies AND (subject:({q}) OR title:({q})) AND {licence_q}',
                     "fl[]": "identifier", "rows": 100, "page": page, "output": "json",
                 })
             except Exception as e:

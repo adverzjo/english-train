@@ -63,7 +63,8 @@ TATOEBA_WORDS = {"A1": "3-6", "A2": "5-8", "B1": "7-11"}
 
 def http_json(url, payload=None, headers=None, timeout=90):
     data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    req = urllib.request.Request(url, data=data, method="POST" if data is not None else "GET",
+                                 headers={"User-Agent": USER_AGENT, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         body = r.read().decode("utf-8", "replace")
     try:
@@ -120,6 +121,21 @@ class Generator:
         self.token = token
         self.models = MODELS[:]
         self.calls = 0
+        self.headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json",
+                        "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+    def probe(self):
+        """Una richiesta minima per vedere subito se GitHub Models risponde come ci aspettiamo."""
+        payload = json.dumps({"model": self.models[0], "max_tokens": 5,
+                              "messages": [{"role": "user", "content": "Say OK"}]}).encode()
+        req = urllib.request.Request(ENDPOINT, data=payload, method="POST",
+                                     headers={"User-Agent": USER_AGENT, **self.headers})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                body = r.read().decode("utf-8", "replace")
+                print(f"Prova GitHub Models: HTTP {r.status}, {r.headers.get('content-type')}, {body[:300]!r}")
+        except urllib.error.HTTPError as e:
+            print(f"Prova GitHub Models: HTTP {e.code}, {e.read().decode('utf-8', 'replace')[:300]!r}")
 
     def ask(self, system, user):
         while self.models:
@@ -131,8 +147,7 @@ class Generator:
                     "max_tokens": 3500,
                     "response_format": {"type": "json_object"},
                     "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-                }, {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
-                    "Accept": "application/json"})
+                }, self.headers)
                 self.calls += 1
                 text = res["choices"][0]["message"].get("content") or ""
                 parsed = parse_json_object(text)
@@ -371,6 +386,7 @@ def main():
             video_queue[c["estimated_level"]].append(c)
 
     gen = Generator(token)
+    gen.probe()
     rnd = random.Random(dt.date.today().toordinal())
     run_tag = f"{dt.date.today().isoformat()}-{os.environ.get('GITHUB_RUN_NUMBER', 'local')}"
     produced = {lv: [] for lv in LEVELS}
@@ -410,7 +426,7 @@ def main():
         return None, None
 
     try:
-        while made < args.max and failures < 25:
+        while made < args.max and failures < 25 and not (made == 0 and failures >= 6):
             level, cand = next_job()
             if not cand:
                 print("Niente altro da generare.")
