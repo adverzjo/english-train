@@ -298,6 +298,8 @@ def main():
         if c["id"] not in seen:
             seen.add(c["id"])
             unique.append(c)
+    import os
+    os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(unique, f, ensure_ascii=False, indent=1)
 
