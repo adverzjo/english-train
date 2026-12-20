@@ -177,42 +177,7 @@ struct CultureView: View {
         step += 1
         if step > lesson.scenarios.count {
             store.markDone(lesson)
-            profile.advance(by: 0.01)
+            if lessonID == nil { profile.complete(.culture) }
         }
-    }
-}
-
-/// Riquadro in "Oggi" che porta alla lezione sui modi di fare.
-struct CultureCard: View {
-    let profile: UserProfile
-    let action: () -> Void
-    @State private var store = LessonStore.shared
-
-    var body: some View {
-        let lesson = store.todayCulture(level: profile.level)
-        let done = lesson.map { store.isDone($0) } ?? false
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "person.2.wave.2.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 44, height: 44)
-                    .foregroundStyle(Color.etNavy)
-                    .background(Color.etNavyTint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Modi di fare inglesi").font(.etTitle(17)).foregroundStyle(Color.etInk)
-                    Text(lesson?.title ?? "Cosa dicono davvero i madrelingua e come rispondere")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.etMuted)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer()
-                Image(systemName: done ? "checkmark.circle.fill" : "chevron.right")
-                    .foregroundStyle(done ? Color.etGreen : Color.etMuted)
-            }
-            .padding(14)
-            .card()
-        }
-        .buttonStyle(.plain)
     }
 }

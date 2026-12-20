@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-/// "Il tuo viaggio": i livelli come tappe da Dover a Edimburgo.
+/// "Itinerario": i livelli come tappe da Dover a Edimburgo, il livello e i progressi.
 struct JourneyView: View {
     @Bindable var profile: UserProfile
 
@@ -13,7 +13,7 @@ struct JourneyView: View {
                         Text("Da Dover a Edimburgo")
                             .font(.system(size: 13))
                             .foregroundStyle(Color.etMuted)
-                        Text("Il tuo viaggio")
+                        Text("Itinerario")
                             .font(.etTitle(30))
                             .foregroundStyle(Color.etNavy)
                     }

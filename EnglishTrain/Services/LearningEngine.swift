@@ -46,7 +46,8 @@ enum SpacedRepetition {
 // MARK: Parola del giorno
 
 enum WordOfDay {
-    static func candidates(_ words: [Word], level: CEFRLevel) -> [Word] {
+    static func candidates(_ allWords: [Word], level: CEFRLevel) -> [Word] {
+        let words = allWords.filter { $0.kindRaw == "word" }
         let sameLevel = words.filter { !$0.isKnown && $0.level == level }
         if !sameLevel.isEmpty { return sameLevel.sorted { $0.term < $1.term } }
         let higher = words.filter { !$0.isKnown && $0.level >= level }
@@ -79,6 +80,8 @@ struct FillBlankQuestion: Identifiable {
     let word: Word
     let sentence: String
     let options: [String]
+    /// La risposta giusta così come compare nella frase (per i phrasal verbs può essere "gave up").
+    var answer: String { word.answerForm ?? word.term }
 }
 
 enum ExerciseFactory {
@@ -96,14 +99,20 @@ enum ExerciseFactory {
     }
 
     static func fillBlank(for word: Word, pool: [Word]) -> FillBlankQuestion {
+        if let gapped = word.gapped, let answer = word.answerForm {
+            let others = pool.filter { $0.kindRaw == word.kindRaw && $0.term != word.term }
+                .shuffled().prefix(3).map { $0.answerForm ?? $0.term }
+            return FillBlankQuestion(word: word, sentence: gapped, options: ([answer] + others).shuffled())
+        }
         let sentence = word.example.replacingOccurrences(of: word.term, with: "_____", options: .caseInsensitive)
         var distractors = pool
-            .filter { $0.term != word.term && $0.partOfSpeech == word.partOfSpeech }
+            .filter { $0.term != word.term && $0.partOfSpeech == word.partOfSpeech && $0.kindRaw == "word" }
             .shuffled()
             .prefix(3)
             .map(\.term)
         if distractors.count < 3 {
-            let extra = pool.filter { $0.term != word.term && !distractors.contains($0.term) }.shuffled().map(\.term)
+            let extra = pool.filter { $0.term != word.term && $0.kindRaw == "word" && !distractors.contains($0.term) }
+                .shuffled().map(\.term)
             distractors.append(contentsOf: extra.prefix(3 - distractors.count))
         }
         return FillBlankQuestion(word: word, sentence: sentence, options: ([word.term] + distractors).shuffled())

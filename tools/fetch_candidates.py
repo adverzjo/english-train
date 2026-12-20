@@ -21,6 +21,8 @@ import time
 import urllib.parse
 import urllib.request
 
+from textfix import fix_case
+
 try:
     from wordfreq import zipf_frequency
 except ImportError:  # il workflow installa wordfreq; senza, il livello resta approssimativo
@@ -132,7 +134,7 @@ def to_sentences(cues):
             if re.search(r"[.!?][\"')\]]?$", piece):
                 sentence = " ".join(buf).strip()
                 if 3 <= len(sentence.split()) <= 40:
-                    sentences.append({"text": sentence, "start": round(buf_start, 2), "end": round(last_end, 2)})
+                    sentences.append({"text": fix_case(sentence), "start": round(buf_start, 2), "end": round(last_end, 2)})
                 buf, buf_start = [], None
     return sentences
 

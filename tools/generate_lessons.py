@@ -27,6 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from textfix import fix_case
+
 # Servizi gratuiti (senza carta), compatibili con l'API di OpenAI. Si usano quelli di cui c'è la chiave
 # nei segreti del repo. Ogni modello ha la sua quota giornaliera: finita una, si passa al successivo.
 # I nomi che non esistono (più) vengono saltati da soli.
@@ -117,13 +119,37 @@ class OutOfQuota(Exception):
     pass
 
 
+def list_models(endpoint, key):
+    """Chiede al servizio quali modelli ci sono oggi (i nomi cambiano spesso)."""
+    url = endpoint.rsplit("/chat/completions", 1)[0] + "/models"
+    try:
+        req = urllib.request.Request(url, headers={"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return [str(m.get("id", "")).removeprefix("models/") for m in data.get("data", []) if m.get("id")]
+    except Exception as e:
+        print(f"Elenco modelli non disponibile ({url}): {e}", file=sys.stderr)
+        return []
+
+
+def usable_chat_model(model):
+    m = model.lower()
+    banned = ("whisper", "guard", "tts", "embed", "playai", "orpheus", "image", "vision", "live", "audio",
+              "compound", "aqa", "imagen", "veo", "lyria", "robotics", "computer-use", "native", "distil")
+    return not any(b in m for b in banned)
+
+
 class Generator:
     def __init__(self):
         self.models = []  # (servizio, endpoint, chiave, modello)
         for name, endpoint, env, models in PROVIDERS:
             key = os.environ.get(env, "").strip()
             if key:
-                self.models += [(name, endpoint, key, m) for m in models]
+                available = list_models(endpoint, key)
+                chosen = [m for m in models if not available or m in available]
+                chosen += [m for m in available if m not in chosen and usable_chat_model(m)]
+                print(f"{name}: modelli usati {chosen}")
+                self.models += [(name, endpoint, key, m) for m in chosen]
         self.no_json_mode = set()
         self.no_reasoning_params = set()
         self.calls = 0
@@ -290,7 +316,7 @@ def assemble(raw, cand, lines, level, translations):
     theme = raw.get("theme") if raw.get("theme") in THEMES else cand.get("theme", "quotidiano")
     transcript = []
     for line, tr in zip(lines, translations):
-        item = {"text": line["text"], "translation": tr, "start": line["start"], "end": line["end"]}
+        item = {"text": fix_case(line["text"]), "translation": tr, "start": line["start"], "end": line["end"]}
         if line.get("audio"):
             item["audio"] = line["audio"]
         transcript.append(item)
@@ -396,6 +422,82 @@ def make_culture(gen, index, key, topic, level):
             "phrases": phrases[:5], "scenarios": scenarios[:4]}, None
 
 
+# ---------- Phrasal verbs e modi di dire ----------
+
+PHRASE_LEVELS = ["A2", "B1", "B2", "C1", "C2"]
+PHRASE_THEMES = {"quotidiano": "everyday life, feelings, family, home, free time",
+                 "carriera": "work, office, meetings, careers, colleagues",
+                 "business": "business, money, finance, sales, negotiations",
+                 "tecnologia": "computers, software, the internet, technology"}
+PHRASE_ROUNDS = 40
+PARTICLES = {"up", "down", "in", "out", "on", "off", "over", "away", "back", "through", "around", "round", "about",
+             "along", "across", "by", "after", "into", "for", "with", "forward", "ahead", "apart", "together",
+             "behind", "under", "upon", "onto", "at", "to", "from", "of", "without"}
+
+PHRASE_SYSTEM = """You prepare phrasal verbs and idioms for Italian speakers learning English.
+Answer ONLY with a JSON object: {"items": [10 objects]}. Each object has exactly these keys:
+ "term": the phrasal verb or idiom in its base form (e.g. "give up", "break the ice"),
+ "meaning": what it means, in Italian (short),
+ "literal": the word-by-word literal meaning, in Italian,
+ "example": a natural English sentence that uses it (any tense),
+ "answer": the exact words of the term as they appear in that sentence (e.g. "gave up"),
+ "exampleTranslation": the sentence in Italian,
+ "note": a short usage note in Italian (formal/informal, British/American, common mistakes), or ""
+Rules: only expressions native speakers really use today; right for the given CEFR level and theme;
+no expression from the 'avoid' list; the example must make the meaning clear."""
+
+
+def phrase_jobs(index):
+    done = index.setdefault("phrase_jobs", {})
+    for rnd in range(PHRASE_ROUNDS):
+        for kind in ("phrasal", "idiom"):
+            for level in PHRASE_LEVELS:
+                for theme in PHRASE_THEMES:
+                    key = f"{rnd}|{kind}|{level}|{theme}"
+                    if key not in done:
+                        yield key, kind, level, theme
+
+
+def make_phrases(gen, index, key, kind, level, theme):
+    known = index.setdefault("phrases", {})
+    same = [t for t, v in known.items() if v == f"{kind}|{level}"]
+    what = "phrasal verbs" if kind == "phrasal" else "idioms and common fixed expressions"
+    user = (f"Give 10 {what}.\nLevel: {level}\nTheme: {PHRASE_THEMES[theme]}\n"
+            f"Avoid: {', '.join(same[-150:]) or 'none'}")
+    raw = gen.ask(PHRASE_SYSTEM, user)
+    items = raw.get("items") if isinstance(raw, dict) else None
+    out = []
+    for it in items or []:
+        if not isinstance(it, dict):
+            continue
+        f = {k: str(it.get(k, "") or "").strip() for k in ("term", "meaning", "literal", "example", "answer",
+                                                           "exampleTranslation", "note")}
+        term = re.sub(r"\s+", " ", f["term"]).strip(" .")
+        if term and not term.startswith("I "):
+            term = term[0].lower() + term[1:]
+        low = term.lower()
+        if not term or low in known or not f["meaning"] or not f["exampleTranslation"]:
+            continue
+        if len(f["example"].split()) < 5 or not f["answer"] or f["answer"].lower() not in f["example"].lower():
+            continue
+        words = low.split()
+        if kind == "phrasal" and (len(words) < 2 or len(words) > 4 or not any(w in PARTICLES for w in words[1:])):
+            continue
+        i = f["example"].lower().index(f["answer"].lower())
+        gapped = f["example"][:i] + "___" + f["example"][i + len(f["answer"]):]
+        item = {"id": "ph-" + hashlib.sha1(low.encode()).hexdigest()[:10], "kind": kind, "term": term,
+                "level": level, "theme": theme, "meaning": f["meaning"], "literal": f["literal"] or None,
+                "example": f["example"], "gapped": gapped, "answer": f["example"][i:i + len(f["answer"])],
+                "exampleTranslation": f["exampleTranslation"], "note": f["note"] or None}
+        if kind == "phrasal":
+            item["verb"] = words[0]
+            item["particle"] = " ".join(w for w in words[1:] if w in PARTICLES) or None
+        known[low] = f"{kind}|{level}"
+        out.append(item)
+    index.setdefault("phrase_jobs", {})[key] = len(out)
+    return out
+
+
 # ---------- Tatoeba ----------
 
 def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
@@ -482,6 +584,11 @@ def main():
     produced = {lv: [] for lv in LEVELS}
     culture_made = {lv: [] for lv in LEVELS}
     culture_queue = culture_jobs(index)
+    phrases_made = {lv: [] for lv in LEVELS}
+    phrase_queue = phrase_jobs(index)
+    # Ogni 5 richieste: 2 ascolti, 2 lotti da 10 phrasal verbs / modi di dire, 1 modi di fare.
+    cycle = ["listening", "phrases", "listening", "phrases", "culture"]
+    step = 0
     made = failures = 0
     nonlocal_state = {"part": 1}
 
@@ -499,6 +606,14 @@ def main():
                 manifest.setdefault("culture", {}).setdefault(lv, []).append(rel)
             lessons.clear()
         manifest["cultureCount"] = len(index.get("culture_done", {}))
+        for lv, items in phrases_made.items():
+            if items:
+                rel = f"phrases/{lv}/{run_tag}-{nonlocal_state['part']}.json"
+                save(os.path.join(args.out, rel), items, compact=True)
+                manifest.setdefault("phrases", {}).setdefault(lv, []).append(rel)
+            items.clear()
+        phrases = index.get("phrases", {})
+        manifest["phraseCount"] = {k: sum(1 for v in phrases.values() if v.startswith(k)) for k in ("phrasal", "idiom")}
         manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
         save(os.path.join(args.out, "manifest.json"), manifest)
@@ -526,8 +641,23 @@ def main():
 
     try:
         while made < args.max and failures < 25 and not (made == 0 and failures >= 6):
-            # Una lezione su quattro è sui modi di fare.
-            if made % 4 == 3:
+            kind_now = cycle[step % len(cycle)]
+            step += 1
+            if kind_now == "phrases":
+                job = next(phrase_queue, None)
+                if job:
+                    key, pkind, plevel, ptheme = job
+                    items = make_phrases(gen, index, key, pkind, plevel, ptheme)
+                    if items:
+                        phrases_made[plevel] += items
+                        made += 1
+                        print(f"[{made}] {len(items)} {pkind} {plevel} {ptheme}")
+                    else:
+                        failures += 1
+                        print(f"scartato lotto {key}")
+                    time.sleep(4)
+                    continue
+            if kind_now == "culture":
                 job = next(culture_queue, None)
                 if job:
                     key, topic, clevel = job

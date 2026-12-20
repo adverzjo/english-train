@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 enum AppTab: Hashable {
-    case today, lexicon, listening, journey
+    case today, connections, review, journey
 }
 
 /// Le schermate che si aprono a tutto schermo sopra le schede.
@@ -14,6 +14,7 @@ enum ActiveScreen: Identifiable, Equatable {
     case shadowing
     case cloze
     case culture(String?)
+    case phrase(kind: String, id: String?)
 
     var id: String {
         switch self {
@@ -24,6 +25,7 @@ enum ActiveScreen: Identifiable, Equatable {
         case .shadowing: "shadowing"
         case .cloze: "cloze"
         case .culture(let id): "culture-\(id ?? "today")"
+        case .phrase(let kind, let id): "phrase-\(kind)-\(id ?? "today")"
         }
     }
 }
@@ -106,16 +108,16 @@ struct MainTabs: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Oggi", systemImage: "house", value: AppTab.today) {
-                HomeView(profile: profile, screen: $screen)
+            Tab("Tabellone", systemImage: "train.side.front.car", value: AppTab.today) {
+                DepartureBoardView(profile: profile, screen: $screen, tab: $tab)
             }
-            Tab("Lessico", systemImage: "book.closed", value: AppTab.lexicon) {
-                LexiconView(profile: profile, screen: $screen)
+            Tab("Coincidenze", systemImage: "arrow.triangle.branch", value: AppTab.connections) {
+                ConnectionsView(profile: profile, screen: $screen)
             }
-            Tab("Ascolto", systemImage: "headphones", value: AppTab.listening) {
-                ListeningHubView(profile: profile, screen: $screen)
+            Tab("Ritorno", systemImage: "arrow.uturn.backward.circle", value: AppTab.review) {
+                ReturnView(profile: profile, screen: $screen)
             }
-            Tab("Progressi", systemImage: "chart.bar", value: AppTab.journey) {
+            Tab("Itinerario", systemImage: "map", value: AppTab.journey) {
                 JourneyView(profile: profile)
             }
         }
@@ -135,6 +137,8 @@ struct MainTabs: View {
                 ClozeView(profile: profile, source: .tatoeba)
             case .culture(let id):
                 CultureView(profile: profile, lessonID: id)
+            case .phrase(let kind, let id):
+                PhraseSessionView(profile: profile, kind: kind, phraseID: id)
             }
         }
     }

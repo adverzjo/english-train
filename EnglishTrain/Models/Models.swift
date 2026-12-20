@@ -65,6 +65,13 @@ final class Word {
     var dueDate: Date?
     var isKnown: Bool = false
 
+    // Phrasal verbs e modi di dire (per le parole restano vuoti)
+    var kindRaw: String = "word"
+    var gapped: String? = nil
+    var answerForm: String? = nil
+    var literal: String? = nil
+    var note: String? = nil
+
     init(term: String, phonetic: String, partOfSpeech: String, meaning: String,
          example: String, exampleTranslation: String, level: CEFRLevel) {
         self.term = term
@@ -78,6 +85,9 @@ final class Word {
 
     var level: CEFRLevel { CEFRLevel(rawValue: levelRaw) ?? .a1 }
 
+    /// "word", "phrasal" o "idiom".
+    var kind: String { kindRaw }
+
     var isDue: Bool {
         guard let dueDate else { return false }
         return dueDate <= .now
@@ -86,7 +96,7 @@ final class Word {
 
 /// Le attività del piano giornaliero.
 enum DailyTask: String, CaseIterable, Identifiable {
-    case wordOfDay, fillBlank, writeSentence, listening, shadowing
+    case wordOfDay, fillBlank, writeSentence, phrasal, idiom, listening, culture, shadowing
 
     var id: String { rawValue }
 
@@ -95,7 +105,24 @@ enum DailyTask: String, CaseIterable, Identifiable {
         case .wordOfDay: "Parola del giorno"
         case .fillBlank: "Lessico · Completa la frase"
         case .writeSentence: "Lessico · Scrivi una frase"
+        case .phrasal: "Phrasal verb del giorno"
+        case .idiom: "Modo di dire del giorno"
         case .listening: "Ascolto del giorno"
+        case .culture: "Modi di fare"
+        case .shadowing: "Shadowing"
+        }
+    }
+
+    /// Il nome sul tabellone delle partenze.
+    var destination: String {
+        switch self {
+        case .wordOfDay: "Parola del giorno"
+        case .fillBlank: "Completa la frase"
+        case .writeSentence: "Scrivi una frase"
+        case .phrasal: "Phrasal verb"
+        case .idiom: "Modo di dire"
+        case .listening: "Ascolto"
+        case .culture: "Modi di fare"
         case .shadowing: "Shadowing"
         }
     }
@@ -105,8 +132,31 @@ enum DailyTask: String, CaseIterable, Identifiable {
         case .wordOfDay: "1 min"
         case .fillBlank: "6 domande · 2 min"
         case .writeSentence: "Con correzione · 2 min"
-        case .listening: "Video con sottotitoli in 6 fasi · 8 min"
+        case .phrasal: "Significato ed esercizi · 2 min"
+        case .idiom: "Significato ed esercizi · 2 min"
+        case .listening: "Video o voci reali in 6 fasi · 8 min"
+        case .culture: "Cosa dicono davvero i madrelingua · 3 min"
         case .shadowing: "5 frasi · 4 min"
+        }
+    }
+
+    var minutes: Int {
+        switch self {
+        case .wordOfDay: 1
+        case .fillBlank, .writeSentence, .phrasal, .idiom: 2
+        case .listening: 8
+        case .culture: 3
+        case .shadowing: 4
+        }
+    }
+
+    /// Il binario: ogni tipo di allenamento parte sempre dallo stesso.
+    var platform: Int {
+        switch self {
+        case .wordOfDay, .fillBlank, .writeSentence: 2
+        case .phrasal, .idiom: 3
+        case .listening, .shadowing: 1
+        case .culture: 4
         }
     }
 
@@ -115,7 +165,10 @@ enum DailyTask: String, CaseIterable, Identifiable {
         case .wordOfDay: "textformat.abc"
         case .fillBlank: "square.and.pencil"
         case .writeSentence: "pencil.line"
+        case .phrasal: "arrow.up.right.square"
+        case .idiom: "quote.bubble"
         case .listening: "play.rectangle.fill"
+        case .culture: "person.2.wave.2.fill"
         case .shadowing: "waveform"
         }
     }

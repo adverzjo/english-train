@@ -47,7 +47,7 @@ struct FillBlankExerciseView: View {
             .padding(20)
 
             if let q = current, let selected, !finished {
-                FeedbackSheet(correct: selected == q.word.term,
+                FeedbackSheet(correct: selected == q.answer,
                               explanation: "**\(q.word.term.capitalized)** vuol dire *\(q.word.meaning)*.",
                               note: SpacedRepetition.nextReviewText(for: q.word),
                               buttonTitle: index + 1 < questions.count ? "Continua" : "Fine") {
@@ -66,14 +66,14 @@ struct FillBlankExerciseView: View {
 
     private func look(for option: String, in q: FillBlankQuestion) -> OptionButton.Look {
         guard let selected else { return .idle }
-        if option == q.word.term { return .correct }
+        if option == q.answer { return .correct }
         if option == selected { return .wrong }
         return .dimmed
     }
 
     private func choose(_ option: String, _ q: FillBlankQuestion) {
         selected = option
-        let correct = option == q.word.term
+        let correct = option == q.answer
         if correct { correctCount += 1 }
         SpacedRepetition.apply(correct ? .good : .again, to: q.word)
     }
