@@ -6,13 +6,19 @@ name: Nightly lessons
 #  3. salva tutto in content/ — l'app lo scarica da sola, senza aggiornamenti.
 # Avvio manuale: Actions → Nightly lessons → Run workflow.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/generate_lessons.py"
+      - "tools/fetch_candidates.py"
+      - ".github/workflows/lessons-nightly.yml"
   schedule:
     - cron: "17 1 * * *"
   workflow_dispatch:
     inputs:
       max_lessons:
         description: "Lezioni da generare"
-        default: "150"
+        default: "1000"
         required: false
       nasa_items:
         description: "Video NASA nuovi da controllare"
@@ -42,12 +48,12 @@ jobs:
         run: pip install wordfreq
 
       - name: Fetch new videos
-        run: python3 tools/fetch_candidates.py --nasa-items "${{ github.event.inputs.nasa_items || '400' }}"
+        run: python3 tools/fetch_candidates.py --nasa-items "${{ github.event.inputs.nasa_items || '400' }}" --archive-items 400
 
       - name: Write lessons
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/generate_lessons.py --max "${{ github.event.inputs.max_lessons || '150' }}"
+        run: python3 tools/generate_lessons.py --max "${{ github.event.inputs.max_lessons || '1000' }}"
 
       - name: Commit
         if: always()

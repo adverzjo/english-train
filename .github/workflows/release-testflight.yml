@@ -3,7 +3,8 @@ name: Release to TestFlight
 # Come per Quieta: archivia, firma e carica English Train su TestFlight
 # da un Mac di GitHub, senza bisogno di un Mac tuo.
 #
-# Avvio manuale: Actions → Release to TestFlight → Run workflow.
+# Avvio manuale: Actions → Release to TestFlight → Run workflow,
+# oppure in automatico con un tag che inizia per "testflight-" (git push origin testflight-<n>).
 #
 # Segreti richiesti (Settings → Secrets and variables → Actions → New repository secret).
 # Sono gli stessi valori già usati per quieta-ios: certificato e chiave API valgono per tutto il team.
@@ -19,6 +20,8 @@ name: Release to TestFlight
 # (un profilo non è segreto). La chiave API serve solo per il caricamento finale.
 on:
   workflow_dispatch: {}
+  push:
+    tags: ["testflight-*"]
 
 jobs:
   release:

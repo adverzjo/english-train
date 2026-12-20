@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Trasforma i candidati in lezioni di ascolto complete, usando GitHub Models (gratis, nessuna chiave).
 
-- B1–C2: spezzoni NASA / Wikimedia Commons da content/candidates/pool.json.
+- B1–C2: spezzoni NASA / Wikimedia Commons / Internet Archive da content/candidates/pool.json.
 - A1–B1: gruppi di 8 frasi registrate da persone reali su Tatoeba, su un tema.
 
 Per ogni lezione il modello scrive parole chiave, domande, traduzioni e sceglie le frasi
@@ -28,7 +28,14 @@ import urllib.parse
 import urllib.request
 
 ENDPOINT = "https://models.github.ai/inference/chat/completions"
-MODELS = [m for m in os.environ.get("LESSON_MODELS", "openai/gpt-4.1-mini,openai/gpt-4o-mini").split(",") if m]
+# Ogni modello di GitHub Models ha la sua quota gratuita giornaliera: finita una, si passa al successivo.
+# I nomi che non esistono (più) vengono saltati da soli.
+MODELS = [m for m in os.environ.get("LESSON_MODELS", ",".join([
+    "openai/gpt-4.1", "openai/gpt-4o",                      # migliori, quota piccola
+    "openai/gpt-4.1-mini", "openai/gpt-4o-mini",            # buoni, quota più ampia
+    "meta/Llama-3.3-70B-Instruct", "mistral-ai/mistral-medium-2505",
+    "openai/gpt-4.1-nano", "microsoft/Phi-4",
+])).split(",") if m]
 LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"]
 THEMES = ["tecnologia", "scienza", "business", "carriera", "quotidiano"]
 USER_AGENT = "EnglishTrainContentBot/0.2 (https://github.com/adverzjo/english-train)"
@@ -312,7 +319,7 @@ def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--max", type=int, default=150, help="lezioni da generare in questo giro")
+    parser.add_argument("--max", type=int, default=1000, help="lezioni da generare in questo giro (si ferma prima se le quote finiscono)")
     parser.add_argument("--pool", default="content/candidates/pool.json")
     parser.add_argument("--out", default="content/lessons")
     parser.add_argument("--bundled", default="EnglishTrain/Content/clips.json")
@@ -345,6 +352,26 @@ def main():
     run_tag = f"{dt.date.today().isoformat()}-{os.environ.get('GITHUB_RUN_NUMBER', 'local')}"
     produced = {lv: [] for lv in LEVELS}
     made = failures = 0
+    nonlocal_state = {"part": 1}
+
+    def flush():
+        manifest = load(os.path.join(args.out, "manifest.json"), {"version": 1, "files": {lv: [] for lv in LEVELS}})
+        for lv, lessons in produced.items():
+            if lessons:
+                rel = f"{lv}/{run_tag}-{nonlocal_state['part']}.json"
+                save(os.path.join(args.out, rel), lessons, compact=True)
+                manifest["files"].setdefault(lv, []).append(rel)
+        manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+        manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
+        save(os.path.join(args.out, "manifest.json"), manifest)
+        index["rejected"] = sorted(rejected)
+        index["tatoeba_sentences"] = sorted(used_sentences)
+        save(os.path.join(args.out, "index.json"), index, compact=True)
+        for lv, lessons in produced.items():
+            counts[lv] += len(lessons)
+            lessons.clear()
+        nonlocal_state["part"] += 1
+
 
     def next_job():
         # Il livello con meno lezioni che può ancora crescere.
@@ -382,21 +409,12 @@ def main():
             made += 1
             print(f"[{made}] {lesson['level']} {lesson['id']}")
             time.sleep(4.5)  # resta sotto le 15 richieste al minuto
+            if made % 50 == 0:
+                flush()  # salva man mano: se il giro si interrompe, il lavoro fatto resta
     except OutOfQuota:
         print("Quota giornaliera di GitHub Models finita: riprendo domani.")
 
-    manifest = load(os.path.join(args.out, "manifest.json"), {"version": 1, "files": {lv: [] for lv in LEVELS}})
-    for lv, lessons in produced.items():
-        if lessons:
-            rel = f"{lv}/{run_tag}.json"
-            save(os.path.join(args.out, rel), lessons, compact=True)
-            manifest["files"].setdefault(lv, []).append(rel)
-    manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-    manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
-    save(os.path.join(args.out, "manifest.json"), manifest)
-    index["rejected"] = sorted(rejected)
-    index["tatoeba_sentences"] = sorted(used_sentences)
-    save(os.path.join(args.out, "index.json"), index, compact=True)
+    flush()
 
     print(f"Lezioni nuove: {made} · richieste al modello: {gen.calls}")
     print("Totale per livello:", manifest["counts"])

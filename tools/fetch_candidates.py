@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Raccoglie spezzoni di ascolto candidati da NASA Image and Video Library e Wikimedia Commons.
+"""Raccoglie spezzoni di ascolto candidati da NASA, Wikimedia Commons e Internet Archive.
 
 Per ogni video con sottotitoli in inglese:
   - scarica i sottotitoli (SRT/VTT) dalle API ufficiali,
@@ -55,6 +55,16 @@ COMMONS_QUERIES = {
     "scienza": ["science lecture", "explains science", "documentary English", "TEDx", "astronomy lecture", "biology lecture"],
     "business": ["interview entrepreneur", "conference talk business", "economics lecture", "keynote", "panel discussion"],
     "quotidiano": ["interview English", "tutorial English", "presentation English", "vlog", "oral history", "speech"],
+}
+
+ARCHIVE_QUERIES = {
+    "business": ["business", "entrepreneurship", "marketing", "management", "small business", "startup", "sales"],
+    "finanza": ["finance", "economics", "investing", "personal finance", "banking", "stock market", "money"],
+    "tecnologia": ["technology", "computer", "programming", "software", "internet", "artificial intelligence",
+                   "cybersecurity", "open source", "data science", "web development"],
+    "carriera": ["career", "job interview", "leadership", "productivity", "public speaking"],
+    "scienza": ["science lecture", "engineering", "physics", "biology", "climate"],
+    "quotidiano": ["interview", "lecture", "tutorial", "documentary", "podcast", "conversation"],
 }
 
 OK_LICENSES = ("public domain", "pd", "cc0", "cc by", "cc-by", "cc by-sa", "cc-by-sa")
@@ -314,12 +324,94 @@ def commons_candidates(seen, budget, offset):
     return results
 
 
+# ---------- Internet Archive ----------
+
+def archive_license_ok(url):
+    url = (url or "").lower()
+    if not url or "-nc" in url or "-nd" in url:
+        return False
+    return "publicdomain" in url or "/licenses/by/" in url or "/licenses/by-sa/" in url
+
+
+def archive_candidates(seen, budget, offset):
+    """Video con licenza libera e sottotitoli caricati da una persona (non quelli automatici .asr)."""
+    results = []
+    inspected = 0
+    licence_q = ("(licenseurl:*publicdomain* OR licenseurl:*creativecommons.org/licenses/by/* "
+                 "OR licenseurl:*creativecommons.org/licenses/by-sa/*)")
+    for theme, q in rotated(ARCHIVE_QUERIES, offset):
+        if inspected >= budget:
+            break
+        for page in (1, 2):
+            if inspected >= budget:
+                break
+            try:
+                data = get_json("https://archive.org/advancedsearch.php", {
+                    "q": f'mediatype:movies AND (subject:"{q}" OR title:"{q}") AND {licence_q}',
+                    "fl[]": "identifier", "rows": 100, "page": page, "output": "json",
+                })
+            except Exception as e:
+                print(f"Archive search '{q}' failed: {e}", file=sys.stderr)
+                break
+            docs = data.get("response", {}).get("docs", [])
+            if not docs:
+                break
+            for doc in docs:
+                if inspected >= budget:
+                    break
+                ident = doc.get("identifier")
+                if not ident or f"archive:{ident}" in seen:
+                    continue
+                seen.add(f"archive:{ident}")
+                inspected += 1
+                try:
+                    meta = get_json(f"https://archive.org/metadata/{urllib.parse.quote(ident)}")
+                except Exception:
+                    continue
+                md = meta.get("metadata", {})
+                if not archive_license_ok(md.get("licenseurl")):
+                    continue
+                lang = str(md.get("language", "eng")).lower()
+                if lang and not lang.startswith(("eng", "en")):
+                    continue
+                files = [f.get("name", "") for f in meta.get("files", [])]
+                subs = [f for f in files if f.lower().endswith((".srt", ".vtt")) and ".asr." not in f.lower()]
+                subs = sorted(subs, key=lambda f: (not re.search(r"(^|[._-])en(g|glish)?[._-]", f.lower()), len(f)))
+                mp4 = next((f for f in files if f.lower().endswith(".mp4") and "512kb" in f.lower()), None) \
+                    or next((f for f in files if f.lower().endswith(".mp4")), None)
+                if not subs or not mp4:
+                    continue
+                base = f"https://archive.org/download/{urllib.parse.quote(ident)}/"
+                try:
+                    captions = get_text(base + urllib.parse.quote(subs[0]))
+                except Exception:
+                    continue
+                cues = parse_subtitles(captions)
+                if len(cues) < 10:
+                    continue
+                creator = md.get("creator") or md.get("uploader") or "Internet Archive"
+                if isinstance(creator, list):
+                    creator = ", ".join(creator[:2])
+                title = md.get("title") or ident
+                if isinstance(title, list):
+                    title = title[0]
+                licence = "Public domain" if "publicdomain" in md["licenseurl"].lower() else \
+                    "CC " + md["licenseurl"].rstrip("/").split("/licenses/")[-1].replace("/", " ").upper()
+                results += build_candidates(
+                    "archive", ident, title, f"{creator} · Internet Archive", licence,
+                    f"https://archive.org/details/{urllib.parse.quote(ident)}", base + urllib.parse.quote(mp4),
+                    "business" if theme == "finanza" else theme, cues, None)
+                time.sleep(0.3)
+    return results
+
+
 def main():
     import os
     parser = argparse.ArgumentParser()
     parser.add_argument("--pool", default="content/candidates/pool.json")
     parser.add_argument("--nasa-items", type=int, default=400, help="video NASA nuovi da controllare")
     parser.add_argument("--commons-items", type=int, default=120)
+    parser.add_argument("--archive-items", type=int, default=400)
     args = parser.parse_args()
 
     pool = {"seen": [], "candidates": []}
@@ -332,10 +424,14 @@ def main():
     seen = set(pool["seen"])
     known = {c["id"] for c in pool["candidates"]}
     for c in pool["candidates"]:  # i video dei candidati importati sono già visti
-        seen.add(("nasa:" if c["source"] == "nasa" else "commons:") + c["page_url"].rsplit("/", 1)[-1])
+        seen.add(c["source"] + ":" + urllib.parse.unquote(c["page_url"].rsplit("/", 1)[-1]))
 
     offset = dt.date.today().toordinal()
     new = nasa_candidates(seen, args.nasa_items, offset) + commons_candidates(seen, args.commons_items, offset)
+    try:
+        new += archive_candidates(seen, args.archive_items, offset)
+    except Exception as e:  # un problema con l'Archive non deve fermare il resto
+        print(f"Internet Archive non disponibile: {e}", file=sys.stderr)
     added = [c for c in new if c["id"] not in known]
     pool["candidates"] += added
     pool["seen"] = sorted(seen)
