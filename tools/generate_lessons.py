@@ -65,7 +65,11 @@ def http_json(url, payload=None, headers=None, timeout=90):
     data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT, **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode("utf-8"))
+        body = r.read().decode("utf-8", "replace")
+    try:
+        return json.loads(body)
+    except json.JSONDecodeError:
+        raise json.JSONDecodeError(f"risposta HTTP non JSON: {body[:200]!r}", body, 0)
 
 
 def load(path, default):
@@ -91,6 +95,22 @@ def stable_shuffle(options, seed):
     return out
 
 
+def parse_json_object(text):
+    """Accetta anche JSON dentro ```json ... ``` o con testo prima e dopo."""
+    text = text.strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        a, b = text.find("{"), text.rfind("}")
+        if a >= 0 and b > a:
+            try:
+                return json.loads(text[a:b + 1])
+            except json.JSONDecodeError:
+                return None
+    return None
+
+
 class OutOfQuota(Exception):
     pass
 
@@ -114,8 +134,11 @@ class Generator:
                 }, {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json",
                     "Accept": "application/json"})
                 self.calls += 1
-                text = res["choices"][0]["message"]["content"]
-                return json.loads(text)
+                text = res["choices"][0]["message"].get("content") or ""
+                parsed = parse_json_object(text)
+                if parsed is None:
+                    print(f"{model}: risposta non JSON: {text[:200]!r}", file=sys.stderr)
+                return parsed
             except urllib.error.HTTPError as e:
                 body = e.read().decode("utf-8", "replace")[:300]
                 if e.code == 429:
@@ -136,7 +159,7 @@ class Generator:
                 print(f"{model}: errore {e.code}: {body}", file=sys.stderr)
                 time.sleep(10)
                 return None
-            except (json.JSONDecodeError, KeyError, urllib.error.URLError, TimeoutError) as e:
+            except (json.JSONDecodeError, KeyError, IndexError, urllib.error.URLError, TimeoutError) as e:
                 print(f"{model}: risposta non valida: {e}", file=sys.stderr)
                 return None
         raise OutOfQuota()
@@ -417,7 +440,7 @@ def main():
     flush()
 
     print(f"Lezioni nuove: {made} · richieste al modello: {gen.calls}")
-    print("Totale per livello:", manifest["counts"])
+    print("Totale per livello:", load(os.path.join(args.out, "manifest.json"), {}).get("counts"))
 
 
 if __name__ == "__main__":

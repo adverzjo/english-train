@@ -337,6 +337,7 @@ def archive_candidates(seen, budget, offset):
     """Video con licenza libera e sottotitoli caricati da una persona (non quelli automatici .asr)."""
     results = []
     inspected = 0
+    stats = {"trovati": 0, "licenza": 0, "lingua": 0, "senza_sottotitoli": 0}
     licence_q = ("(licenseurl:*publicdomain* OR licenseurl:*creativecommons.org/licenses/by/* "
                  "OR licenseurl:*creativecommons.org/licenses/by-sa/*)")
     for theme, q in rotated(ARCHIVE_QUERIES, offset):
@@ -354,6 +355,7 @@ def archive_candidates(seen, budget, offset):
                 print(f"Archive search '{q}' failed: {e}", file=sys.stderr)
                 break
             docs = data.get("response", {}).get("docs", [])
+            stats["trovati"] += len(docs)
             if not docs:
                 break
             for doc in docs:
@@ -370,9 +372,11 @@ def archive_candidates(seen, budget, offset):
                     continue
                 md = meta.get("metadata", {})
                 if not archive_license_ok(md.get("licenseurl")):
+                    stats["licenza"] += 1
                     continue
                 lang = str(md.get("language", "eng")).lower()
                 if lang and not lang.startswith(("eng", "en")):
+                    stats["lingua"] += 1
                     continue
                 files = [f.get("name", "") for f in meta.get("files", [])]
                 subs = [f for f in files if f.lower().endswith((".srt", ".vtt")) and ".asr." not in f.lower()]
@@ -380,6 +384,7 @@ def archive_candidates(seen, budget, offset):
                 mp4 = next((f for f in files if f.lower().endswith(".mp4") and "512kb" in f.lower()), None) \
                     or next((f for f in files if f.lower().endswith(".mp4")), None)
                 if not subs or not mp4:
+                    stats["senza_sottotitoli"] += 1
                     continue
                 base = f"https://archive.org/download/{urllib.parse.quote(ident)}/"
                 try:
@@ -402,6 +407,7 @@ def archive_candidates(seen, budget, offset):
                     f"https://archive.org/details/{urllib.parse.quote(ident)}", base + urllib.parse.quote(mp4),
                     "business" if theme == "finanza" else theme, cues, None)
                 time.sleep(0.3)
+    print(f"Internet Archive: controllati {inspected}, {stats}, spezzoni {len(results)}")
     return results
 
 
