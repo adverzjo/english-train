@@ -12,6 +12,7 @@ struct ShadowingView: View {
     @State private var index = 0
     @State private var recorder = ShadowingRecorder()
     @State private var player = AudioPlayer()
+    @State private var practiced = 0
     @State private var score: ShadowingScore?
     @State private var slow = true
     @State private var finished = false
@@ -181,6 +182,11 @@ struct ShadowingView: View {
                     Button(index + 1 < sentences.count ? "Frase successiva" : "Fine") { next() }
                         .buttonStyle(PrimaryButtonStyle())
                 }
+            } else if !recorder.isRecording {
+                Button(index + 1 < sentences.count ? "Salta questa frase" : "Finisci qui") { next() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.etMuted)
+                    .frame(maxWidth: .infinity)
             }
         }
     }
@@ -212,14 +218,19 @@ struct ShadowingView: View {
     }
 
     private func next() {
-        profile.shadowingSentences += 1
+        if score != nil {
+            profile.shadowingSentences += 1
+            practiced += 1
+        }
         score = nil
         recorder.transcript = ""
+        // Bastano 3 frasi ripetute perché l'attività del giorno sia fatta.
+        if practiced >= 3 { profile.complete(.shadowing) }
         if index + 1 < sentences.count {
             index += 1
         } else {
             finished = true
-            profile.complete(.shadowing)
+            if practiced > 0 { profile.complete(.shadowing) }
         }
     }
 }

@@ -248,6 +248,9 @@ struct ListeningSessionView: View {
         }
         .padding(20)
         .background(Color.etCream.ignoresSafeArea())
+        .onChange(of: phase) { _, newPhase in
+            if newPhase.rawValue >= Phase.cloze.rawValue { markCompleted() }
+        }
         .task {
             guard clip == nil else { return }
             clip = pick()
@@ -435,12 +438,19 @@ struct ListeningSessionView: View {
     }
 
     private func finish() {
-        if let clip, !store.isDone(clip) {
+        markCompleted()
+        phase = .done
+    }
+
+    /// L'ascolto conta come fatto appena finiscono le domande, anche con qualche errore
+    /// e anche se poi chiudi prima della trascrizione.
+    private func markCompleted() {
+        guard let clip else { return }
+        if !store.isDone(clip) {
             profile.listeningsDone += 1
             store.markDone(clip)
         }
         profile.complete(.listening)
-        phase = .done
     }
 
     /// Le parole chiave salvate entrano nel lessico e nella ripetizione dilazionata.
@@ -528,6 +538,13 @@ private struct ClipShadowingView: View {
                         if index + 1 < lines.count { index += 1 } else { onDone() }
                     }
                     .buttonStyle(PrimaryButtonStyle())
+                } else if !recorder.isRecording {
+                    Button(index + 1 < lines.count ? "Salta questa frase" : "Salta e vai avanti") {
+                        if index + 1 < lines.count { index += 1 } else { onDone() }
+                    }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.etMuted)
+                    .frame(maxWidth: .infinity)
                 }
             } else {
                 Spacer().onAppear(perform: onDone)

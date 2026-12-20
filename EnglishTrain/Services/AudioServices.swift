@@ -168,3 +168,30 @@ private final class ResumeFlag: @unchecked Sendable {
         return true
     }
 }
+
+
+/// Riserva per la pronuncia di una parola quando non esiste una registrazione reale
+/// o non si riesce a scaricarla: la voce inglese (britannica) di iPhone, offline e gratuita.
+@MainActor
+final class DeviceVoice {
+    static let shared = DeviceVoice()
+    private let synthesizer = AVSpeechSynthesizer()
+
+    private lazy var voice: AVSpeechSynthesisVoice? = {
+        let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == "en-GB" }
+        return english.max { $0.quality.rawValue < $1.quality.rawValue } ?? AVSpeechSynthesisVoice(language: "en-GB")
+    }()
+
+    func speak(_ text: String, slow: Bool = false) {
+        let session = AVAudioSession.sharedInstance()
+        if session.category != .playAndRecord {
+            try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        }
+        try? session.setActive(true)
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        utterance.rate = slow ? 0.38 : 0.46
+        synthesizer.stopSpeaking(at: .immediate)
+        synthesizer.speak(utterance)
+    }
+}
