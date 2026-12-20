@@ -44,11 +44,10 @@ enum PronunciationService {
     static func lookup(_ term: String) async -> Pronunciation? {
         let key = term.lowercased()
         if let cached = cache[key] { return cached }
-        if let found = await dictionaryLookup(key) ?? (await commonsLookup(key)) {
-            cache[key] = found
-            return found
-        }
-        return nil
+        var found = await dictionaryLookup(key)
+        if found == nil { found = await commonsLookup(key) }
+        if let found { cache[key] = found }
+        return found
     }
 
     private static func dictionaryLookup(_ key: String) async -> Pronunciation? {
