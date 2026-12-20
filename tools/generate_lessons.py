@@ -11,7 +11,7 @@ Le lezioni già fatte sono in content/lessons/index.json e non vengono mai rigen
 Uscita: content/lessons/<LIVELLO>/<data>-<run>.json e content/lessons/manifest.json,
 che l'app scarica da raw.githubusercontent.com.
 
-Uso (in GitHub Actions, chiavi dai segreti del repo):
+Uso (in GitHub Actions, con le chiavi salvate nei segreti del repo):
   GROQ_API_KEY=... GEMINI_API_KEY=... python3 tools/generate_lessons.py --max 1000
 """
 import argparse
