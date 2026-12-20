@@ -1,6 +1,6 @@
 # English Train – MVP per iPhone
 
-App SwiftUI per iOS 26 per imparare l'inglese: test di livello, parola del giorno con notifica, esercizi di lessico con ripetizione dilazionata, ascolto con video YouTube e shadowing con il microfono.
+App SwiftUI per iOS 26 per imparare l'inglese: test di livello, parola del giorno con notifica, esercizi di lessico con ripetizione dilazionata, ascolto con video NASA e Wikimedia Commons e shadowing con il microfono.
 
 ## Come aprirla
 
