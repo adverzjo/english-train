@@ -258,13 +258,19 @@ struct WordDetailView: View {
                         Button {
                             audio.play(url: pronunciation?.url)
                         } label: {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .font(.system(size: 22))
-                                .frame(width: 56, height: 56)
-                                .foregroundStyle(.white)
-                                .background(Color.etNavy, in: Circle())
+                            ZStack {
+                                if audio.isLoading || !lookupDone {
+                                    ProgressView().tint(.white)
+                                } else {
+                                    Image(systemName: "speaker.wave.2.fill").font(.system(size: 22))
+                                }
+                            }
+                            .frame(width: 56, height: 56)
+                            .foregroundStyle(.white)
+                            .background(pronunciation == nil && lookupDone ? Color.etMuted : Color.etNavy, in: Circle())
                         }
                         .accessibilityLabel("Ascolta la pronuncia")
+                        .disabled(pronunciation == nil)
                     }
                     Text(word.meaning)
                         .font(.system(size: 18, weight: .medium))
@@ -284,6 +290,9 @@ struct WordDetailView: View {
                         .foregroundStyle(Color.etMuted)
                 } else if lookupDone {
                     MissingAudioNote(text: "Per questa parola non ho trovato una registrazione reale della pronuncia.")
+                }
+                if audio.failed {
+                    MissingAudioNote(text: "Non riesco a riprodurre la pronuncia. Controlla la connessione e riprova.")
                 }
 
                 Text(reviewed ? SpacedRepetition.nextReviewText(for: word) : "Quanto la conoscevi?")

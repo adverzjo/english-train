@@ -27,7 +27,11 @@ final class AudioPlayer {
         do {
             let local = try await localFile(for: url)
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            // Durante lo shadowing la sessione è già in registrazione: non la tocchiamo.
+            // Altrimenti usiamo la sola riproduzione, che suona dall'altoparlante anche con il silenzioso attivo.
+            if session.category != .playAndRecord {
+                try session.setCategory(.playback, mode: .spokenAudio, options: [])
+            }
             try session.setActive(true)
             let newPlayer = try AVAudioPlayer(contentsOf: local)
             newPlayer.enableRate = true

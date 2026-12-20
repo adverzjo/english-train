@@ -40,9 +40,18 @@ enum PronunciationService {
     private static var cache: [String: Pronunciation] = [:]
 
     /// Cerca la pronuncia di una parola, preferendo l'accento britannico.
+    /// Prima il Free Dictionary API, poi direttamente Wikimedia Commons (file "En-uk-parola.ogg" in versione MP3).
     static func lookup(_ term: String) async -> Pronunciation? {
         let key = term.lowercased()
         if let cached = cache[key] { return cached }
+        if let found = await dictionaryLookup(key) ?? (await commonsLookup(key)) {
+            cache[key] = found
+            return found
+        }
+        return nil
+    }
+
+    private static func dictionaryLookup(_ key: String) async -> Pronunciation? {
         guard let encoded = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://api.dictionaryapi.dev/api/v2/entries/en/\(encoded)"),
               let response = try? await URLSession.shared.data(from: url),
@@ -55,9 +64,49 @@ enum PronunciationService {
         guard let audioURL = URL(string: link) else { return nil }
 
         let accent = link.contains("-uk") ? "UK" : link.contains("-us") ? "US" : link.contains("-au") ? "AU" : ""
-        let result = Pronunciation(url: audioURL, accent: accent, license: chosen.license?.name)
-        cache[key] = result
-        return result
+        return Pronunciation(url: audioURL, accent: accent, license: chosen.license?.name)
+    }
+
+    private struct CommonsResponse: Decodable {
+        struct Query: Decodable { let pages: [Page] }
+        struct Page: Decodable {
+            let title: String
+            let videoinfo: [Info]?
+        }
+        struct Info: Decodable { let derivatives: [Derivative]? }
+        struct Derivative: Decodable {
+            let src: String
+            let type: String?
+        }
+        let query: Query?
+    }
+
+    private static func commonsLookup(_ key: String) async -> Pronunciation? {
+        let accents = ["uk", "us", "au"]
+        let titles = accents.map { "File:En-\($0)-\(key).ogg" }
+        var components = URLComponents(string: "https://commons.wikimedia.org/w/api.php")!
+        components.queryItems = [
+            URLQueryItem(name: "action", value: "query"),
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "formatversion", value: "2"),
+            URLQueryItem(name: "prop", value: "videoinfo"),
+            URLQueryItem(name: "viprop", value: "derivatives"),
+            URLQueryItem(name: "titles", value: titles.joined(separator: "|"))
+        ]
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("EnglishTrain/0.1 (iOS app; contatto tramite App Store)", forHTTPHeaderField: "User-Agent")
+        guard let response = try? await URLSession.shared.data(for: request),
+              let decoded = try? JSONDecoder().decode(CommonsResponse.self, from: response.0),
+              let pages = decoded.query?.pages else { return nil }
+        for accent in accents {
+            guard let page = pages.first(where: { $0.title.lowercased() == "file:en-\(accent)-\(key).ogg" }),
+                  let derivatives = page.videoinfo?.first?.derivatives,
+                  let mp3 = derivatives.first(where: { ($0.type ?? "").contains("mpeg") || $0.src.hasSuffix(".mp3") }),
+                  let audioURL = URL(string: mp3.src) else { continue }
+            return Pronunciation(url: audioURL, accent: accent.uppercased(), license: nil)
+        }
+        return nil
     }
 }
 
