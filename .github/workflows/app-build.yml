@@ -1,10 +1,9 @@
 name: App build (simulator)
 
-# Controllo di compilazione a ogni push: build per il simulatore, senza firma.
+# Controllo di compilazione per il simulatore, senza firma.
+# Solo manuale: ogni build su Mac consuma minuti di GitHub Actions moltiplicati per 10.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch: {}
 
 jobs:
   build:
