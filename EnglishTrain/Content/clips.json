@@ -1,1 +1,843 @@
-[]
+[
+ {
+  "id": "nasa-SLAM-IT-From-The-Heart-1",
+  "source": "nasa",
+  "title": "IT From The Heart: only approved software",
+  "credit": "NASA (LaRC)",
+  "license": "Public domain (NASA)",
+  "pageURL": "https://images.nasa.gov/details/SLAM_IT_From_The_Heart",
+  "mediaURL": "https://images-assets.nasa.gov/video/SLAM_IT_From_The_Heart/SLAM_IT_From_The_Heart~mobile.mp4",
+  "start": 39.37,
+  "end": 106.4,
+  "level": "B2",
+  "theme": "tecnologia",
+  "accent": "US",
+  "wpm": 140,
+  "keywords": [
+   {
+    "term": "approved software",
+    "meaning": "software approvato (autorizzato dall'azienda)",
+    "example": "Only approved software is allowed on company laptops."
+   },
+   {
+    "term": "authorized for use",
+    "meaning": "autorizzato all'uso",
+    "example": "This tool is not authorized for use with customer data."
+   },
+   {
+    "term": "trial",
+    "meaning": "versione di prova (di un software)",
+    "example": "The free trial ends after 30 days."
+   },
+   {
+    "term": "to go through the proper channel",
+    "meaning": "seguire la procedura corretta",
+    "example": "To get a new laptop, go through the proper channel and open a ticket."
+   },
+   {
+    "term": "end user license agreement (EULA)",
+    "meaning": "contratto di licenza per l'utente finale",
+    "example": "Nobody reads the end user license agreement before clicking Accept."
+   },
+   {
+    "term": "terms and conditions",
+    "meaning": "termini e condizioni",
+    "example": "Please read the terms and conditions carefully."
+   }
+  ],
+  "gist": {
+   "prompt": "What is the main message of the video?",
+   "translation": "Qual è il messaggio principale del video?",
+   "options": [
+    "Employees should buy their own software licenses.",
+    "Only software approved by NASA can be used.",
+    "Free software is always allowed at NASA."
+   ],
+   "correctIndex": 1,
+   "start": 39.37,
+   "end": 106.4
+  },
+  "questions": [
+   {
+    "prompt": "Can you download free or open source software without approval?",
+    "translation": "Puoi scaricare software gratuito o open source senza approvazione?",
+    "options": [
+     "No, it still needs NASA approval.",
+     "Yes, if it is open source.",
+     "Yes, but only trial versions."
+    ],
+    "correctIndex": 0,
+    "start": 46.92,
+    "end": 63.15
+   },
+   {
+    "prompt": "What is the name of the process to get software approved?",
+    "translation": "Come si chiama la procedura per far approvare un software?",
+    "options": [
+     "The Software License Review",
+     "The NASA Download Program",
+     "The Commercial IT Requests Process (CITR)"
+    ],
+    "correctIndex": 2,
+    "start": 64.56,
+    "end": 81.25
+   },
+   {
+    "prompt": "Who is responsible for reading the terms and conditions?",
+    "translation": "Chi è responsabile di leggere i termini e le condizioni?",
+    "options": [
+     "The software company",
+     "The end user",
+     "The IT department"
+    ],
+    "correctIndex": 1,
+    "start": 88.34,
+    "end": 106.4
+   }
+  ],
+  "transcript": [
+   {
+    "text": "The one thing that we all need to know is that only NASA approved software is authorized for use.",
+    "translation": "La cosa che tutti dobbiamo sapere è che è autorizzato solo il software approvato dalla NASA.",
+    "start": 39.37,
+    "end": 45.63
+   },
+   {
+    "text": "You cannot download anything without NASA approval.",
+    "translation": "Non puoi scaricare niente senza l'approvazione della NASA.",
+    "start": 46.92,
+    "end": 50.8
+   },
+   {
+    "text": "Well, what if it's free, open source, trial?",
+    "translation": "E se è gratuito, open source o una versione di prova?",
+    "start": 51.18,
+    "end": 55.22
+   },
+   {
+    "text": "Well, what else?",
+    "translation": "Be', che altro?",
+    "start": 55.26,
+    "end": 58.81
+   },
+   {
+    "text": "Only NASA approved software is authorized for use.",
+    "translation": "È autorizzato solo il software approvato dalla NASA.",
+    "start": 58.81,
+    "end": 63.15
+   },
+   {
+    "text": "But how do you know if it's approved or not?",
+    "translation": "Ma come fai a sapere se è approvato o no?",
+    "start": 64.56,
+    "end": 66.98
+   },
+   {
+    "text": "The only way to know if it's approved is to go through the proper channel, which is the Commercial IT Requests Process, or CITR.",
+    "translation": "L'unico modo per saperlo è seguire la procedura corretta, cioè il Commercial IT Requests Process, o CITR.",
+    "start": 66.98,
+    "end": 74.78
+   },
+   {
+    "text": "Oh, I see.",
+    "translation": "Ah, capisco.",
+    "start": 74.78,
+    "end": 76.28
+   },
+   {
+    "text": "So if you want to use software at NASA you first have to go to CITR or C.I.T.R.",
+    "translation": "Quindi, se vuoi usare un software alla NASA, prima devi passare dal CITR",
+    "start": 76.28,
+    "end": 81.25
+   },
+   {
+    "text": "and get it approved.",
+    "translation": "e farlo approvare.",
+    "start": 81.37,
+    "end": 82.92
+   },
+   {
+    "text": "And then NASA's happy, right?",
+    "translation": "E poi la NASA è contenta, giusto?",
+    "start": 82.92,
+    "end": 84.42
+   },
+   {
+    "text": "Well, then you have to fully read and understand the end user license agreement.",
+    "translation": "Be', poi devi leggere e capire per intero il contratto di licenza per l'utente finale.",
+    "start": 88.34,
+    "end": 93.93
+   },
+   {
+    "text": "You mean like the terms and conditions?",
+    "translation": "Intendi tipo i termini e le condizioni?",
+    "start": 94.59,
+    "end": 96.85
+   },
+   {
+    "text": "The end user is personally responsible for reading the terms and conditions so that they understand how they're allowed to use the software.",
+    "translation": "L'utente finale è personalmente responsabile di leggere i termini e le condizioni, per capire come può usare il software.",
+    "start": 98.47,
+    "end": 106.4
+   }
+  ],
+  "clozeLines": [
+   0,
+   6,
+   11,
+   13
+  ],
+  "shadowingLines": [
+   1,
+   5,
+   12
+  ]
+ },
+ {
+  "id": "nasa-312-ISS-business-in-space-1",
+  "source": "nasa",
+  "title": "Doing business in space",
+  "credit": "NASA (HQ)",
+  "license": "Public domain (NASA)",
+  "pageURL": "https://images.nasa.gov/details/312_ISS_business-in-space",
+  "mediaURL": "https://images-assets.nasa.gov/video/312_ISS_business-in-space/312_ISS_business-in-space~mobile.mp4",
+  "start": 59.18,
+  "end": 108.81,
+  "level": "B2",
+  "theme": "business",
+  "accent": "US",
+  "wpm": 137,
+  "keywords": [
+   {
+    "term": "commercial facility",
+    "meaning": "struttura commerciale (gestita da un'azienda)",
+    "example": "The company operates three commercial facilities in Europe."
+   },
+   {
+    "term": "payload developer",
+    "meaning": "sviluppatore di carichi utili (chi prepara l'hardware da mandare in orbita)",
+    "example": "A payload developer helped us design the experiment."
+   },
+   {
+    "term": "business model",
+    "meaning": "modello di business",
+    "example": "Their business model is based on monthly subscriptions."
+   },
+   {
+    "term": "to take advantage of",
+    "meaning": "approfittare di, sfruttare",
+    "example": "Many startups take advantage of government grants."
+   },
+   {
+    "term": "in turn",
+    "meaning": "a sua volta",
+    "example": "Higher sales will, in turn, create more jobs."
+   },
+   {
+    "term": "to thrive",
+    "meaning": "prosperare, andare a gonfie vele",
+    "example": "Small businesses thrive when taxes are low."
+   }
+  ],
+  "gist": {
+   "prompt": "What is the video mainly about?",
+   "translation": "Di cosa parla principalmente il video?",
+   "options": [
+    "How NASA trains its astronauts",
+    "A new rocket engine built by NASA",
+    "Companies doing business on the space station"
+   ],
+   "correctIndex": 2,
+   "start": 59.18,
+   "end": 108.81
+  },
+  "questions": [
+   {
+    "prompt": "How many commercial research facilities operate on the station?",
+    "translation": "Quante strutture di ricerca commerciali ci sono sulla stazione?",
+    "options": [
+     "Over 50",
+     "Over 20",
+     "About 10"
+    ],
+    "correctIndex": 1,
+    "start": 59.18,
+    "end": 68.81
+   },
+   {
+    "prompt": "What do payload developers do?",
+    "translation": "Cosa fanno gli sviluppatori di carichi utili?",
+    "options": [
+     "They help researchers turn experiments into small, light hardware.",
+     "They build rockets for NASA.",
+     "They sell tickets to private astronauts."
+    ],
+    "correctIndex": 0,
+    "start": 68.81,
+    "end": 81.92
+   },
+   {
+    "prompt": "What is likely to happen as NASA creates more opportunities?",
+    "translation": "Cosa succederà probabilmente se la NASA crea più opportunità?",
+    "options": [
+     "NASA will stop working with businesses.",
+     "Research will move back to Earth.",
+     "More and different companies will do research on the station."
+    ],
+    "correctIndex": 2,
+    "start": 90.76,
+    "end": 108.81
+   }
+  ],
+  "transcript": [
+   {
+    "text": "Companies like BioServe, TechShot, Space Tango, and others operate over 20 commercial research facilities housed on the station.",
+    "translation": "Aziende come BioServe, TechShot, Space Tango e altre gestiscono più di 20 strutture di ricerca commerciali ospitate sulla stazione.",
+    "start": 59.18,
+    "end": 68.81
+   },
+   {
+    "text": "Scores of companies provide services as payload developers, helping researchers translate their experiments into hardware small and light enough to be transported to and housed on the station.",
+    "translation": "Decine di aziende offrono servizi come sviluppatori di carichi utili, aiutando i ricercatori a trasformare i loro esperimenti in hardware abbastanza piccolo e leggero da essere trasportato e ospitato sulla stazione.",
+    "start": 68.81,
+    "end": 81.92
+   },
+   {
+    "text": "All of these commercial activities support business models and expand the numbers of entities with experience in conducting business in space.",
+    "translation": "Tutte queste attività commerciali sostengono modelli di business e aumentano il numero di realtà con esperienza nel fare affari nello spazio.",
+    "start": 81.92,
+    "end": 90.76
+   },
+   {
+    "text": "As NASA increases the opportunities for companies to perform research on the space station, it's likely that the number and types of companies taking advantage of those opportunities will also increase.",
+    "translation": "Man mano che la NASA aumenta le opportunità per le aziende di fare ricerca sulla stazione spaziale, è probabile che crescano anche il numero e i tipi di aziende che ne approfittano.",
+    "start": 90.76,
+    "end": 103.41
+   },
+   {
+    "text": "That, in turn, will help keep the partnership between NASA and business thriving.",
+    "translation": "Questo, a sua volta, aiuterà a mantenere florida la collaborazione tra la NASA e le imprese.",
+    "start": 103.41,
+    "end": 108.81
+   }
+  ],
+  "clozeLines": [
+   1,
+   2,
+   3
+  ],
+  "shadowingLines": [
+   4,
+   0
+  ]
+ },
+ {
+  "id": "nasa-JPL-20200713-TECHf-0001-Mars-Helicopter-Mission-Overview-1",
+  "source": "nasa",
+  "title": "Mars Helicopter: why flying on Mars is hard",
+  "credit": "NASA (JPL)",
+  "license": "Public domain (NASA)",
+  "pageURL": "https://images.nasa.gov/details/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview",
+  "mediaURL": "https://images-assets.nasa.gov/video/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview~mobile.mp4",
+  "start": 24.79,
+  "end": 91.25,
+  "level": "B2",
+  "theme": "tecnologia",
+  "accent": "US",
+  "wpm": 165,
+  "keywords": [
+   {
+    "term": "unwavering",
+    "meaning": "incrollabile, costante",
+    "example": "She has an unwavering commitment to her team."
+   },
+   {
+    "term": "first and foremost",
+    "meaning": "prima di tutto, innanzitutto",
+    "example": "First and foremost, we need a clear budget."
+   },
+   {
+    "term": "to generate lift",
+    "meaning": "generare portanza (la forza che fa sollevare)",
+    "example": "The wings generate lift as the plane speeds up."
+   },
+   {
+    "term": "revolutions per minute (rpm)",
+    "meaning": "giri al minuto",
+    "example": "The engine runs at 3,000 revolutions per minute."
+   },
+   {
+    "term": "fully autonomous",
+    "meaning": "completamente autonomo",
+    "example": "The new robot is fully autonomous: nobody controls it."
+   },
+   {
+    "term": "on top of it",
+    "meaning": "in più, per giunta",
+    "example": "The project is late and, on top of it, over budget."
+   }
+  ],
+  "gist": {
+   "prompt": "What is the video mainly about?",
+   "translation": "Di cosa parla principalmente il video?",
+   "options": [
+    "Training astronauts to fly helicopters",
+    "The challenges of flying a helicopter on Mars",
+    "How a rover collects rock samples"
+   ],
+   "correctIndex": 1,
+   "start": 24.79,
+   "end": 91.25
+  },
+  "questions": [
+   {
+    "prompt": "How thin is the Martian atmosphere compared to Earth's?",
+    "translation": "Quanto è rarefatta l'atmosfera di Marte rispetto a quella della Terra?",
+    "options": [
+     "About 10%",
+     "About half",
+     "Less than 1%"
+    ],
+    "correctIndex": 2,
+    "start": 39.2,
+    "end": 46.82
+   },
+   {
+    "prompt": "How fast do the rotors spin?",
+    "translation": "A che velocità girano i rotori?",
+    "options": [
+     "Between 2,000 and 3,000 revolutions per minute",
+     "About 200 revolutions per minute",
+     "More than 10,000 revolutions per minute"
+    ],
+    "correctIndex": 0,
+    "start": 57.17,
+    "end": 67.2
+   },
+   {
+    "prompt": "What does the team do on the ground?",
+    "translation": "Cosa fa la squadra a terra?",
+    "options": [
+     "They repair the rotors between flights.",
+     "They plan the flights and decide where the helicopter goes.",
+     "They control the helicopter with a joystick in real time."
+    ],
+    "correctIndex": 1,
+    "start": 81.15,
+    "end": 91.25
+   }
+  ],
+  "transcript": [
+   {
+    "text": "From day one, this was the unwavering dream of our team to get our helicopter launched to mars so that we can get the opportunity to do that very first roto-craft flight test in the actual environment of Mars.",
+    "translation": "Fin dal primo giorno, il sogno incrollabile della nostra squadra è stato portare il nostro elicottero su Marte, per avere l'opportunità di fare il primissimo test di volo di un velivolo ad ala rotante nel vero ambiente marziano.",
+    "start": 24.79,
+    "end": 38.34
+   },
+   {
+    "text": "It's extremely difficult to fly at Mars because the atmosphere is so thin.",
+    "translation": "Volare su Marte è estremamente difficile perché l'atmosfera è molto rarefatta.",
+    "start": 39.2,
+    "end": 43.83
+   },
+   {
+    "text": "Compared to Earth's, Mars' is less than 1%.",
+    "translation": "Rispetto a quella terrestre, quella di Marte è meno dell'1%.",
+    "start": 43.83,
+    "end": 46.82
+   },
+   {
+    "text": "So the first and foremost challenge is to make a vehicle that's light enough to be lifted.",
+    "translation": "Quindi la prima e più importante sfida è costruire un veicolo abbastanza leggero da poter essere sollevato.",
+    "start": 46.82,
+    "end": 52.4
+   },
+   {
+    "text": "And then the second is to generate lift.",
+    "translation": "E poi la seconda è generare portanza.",
+    "start": 52.4,
+    "end": 54.93
+   },
+   {
+    "text": "The roto system has just been very fast.",
+    "translation": "Il sistema dei rotori è stato davvero veloce.",
+    "start": 54.93,
+    "end": 57.17
+   },
+   {
+    "text": "2000, 2,200, 2,400, 2,600.",
+    "translation": "2000, 2200, 2400, 2600.",
+    "start": 57.17,
+    "end": 61.81
+   },
+   {
+    "text": "We're spinning between 2,000 and 3,000 revolutions per minute and it takes a lot of energy.",
+    "translation": "Giriamo tra i 2000 e i 3000 giri al minuto, e serve molta energia.",
+    "start": 61.81,
+    "end": 67.2
+   },
+   {
+    "text": "So it's that balance of a very light system yet having enough energy that's needed to spin the rotors so fast to lift and on top of it, having to design in the autonomy.",
+    "translation": "Quindi è questo equilibrio: un sistema leggerissimo che però ha l'energia necessaria per far girare i rotori così veloci da sollevarsi, e in più bisogna progettarne l'autonomia.",
+    "start": 67.2,
+    "end": 80.22
+   },
+   {
+    "text": "It has to be fully autonomous from the time it takes off to the time it lands.",
+    "translation": "Deve essere completamente autonomo dal momento in cui decolla a quello in cui atterra.",
+    "start": 81.15,
+    "end": 84.73
+   },
+   {
+    "text": "What we do do on the ground is we plan the flights and so we determine from here where we want the helicopter to go.",
+    "translation": "Quello che facciamo a terra è pianificare i voli, quindi decidiamo da qui dove vogliamo che vada l'elicottero.",
+    "start": 84.73,
+    "end": 91.25
+   }
+  ],
+  "clozeLines": [
+   1,
+   3,
+   7,
+   9
+  ],
+  "shadowingLines": [
+   1,
+   4,
+   9
+  ]
+ },
+ {
+  "id": "nasa-310-ScienceCasts-small-satellite-big-dividends-1",
+  "source": "nasa",
+  "title": "The small satellite that's paying big dividends",
+  "credit": "NASA (HQ)",
+  "license": "Public domain (NASA)",
+  "pageURL": "https://images.nasa.gov/details/310_ScienceCasts-small-satellite-big-dividends",
+  "mediaURL": "https://images-assets.nasa.gov/video/310_ScienceCasts-small-satellite-big-dividends/310_ScienceCasts-small-satellite-big-dividends~mobile.mp4",
+  "start": 31.37,
+  "end": 92.45,
+  "level": "B2",
+  "theme": "business",
+  "accent": "US",
+  "wpm": 139,
+  "keywords": [
+   {
+    "term": "to pay big dividends",
+    "meaning": "dare grandi risultati, ripagare molto (modo di dire)",
+    "example": "Investing in training pays big dividends in the long run."
+   },
+   {
+    "term": "a fraction of the cost",
+    "meaning": "una frazione del costo",
+    "example": "Cloud servers cost a fraction of what our old data center did."
+   },
+   {
+    "term": "to deploy",
+    "meaning": "rilasciare, mettere in funzione (anche: distribuire un software)",
+    "example": "We deploy a new version of the app every Friday."
+   },
+   {
+    "term": "commonly referred to as",
+    "meaning": "comunemente chiamato",
+    "example": "The end user license agreement is commonly referred to as the EULA."
+   },
+   {
+    "term": "robust",
+    "meaning": "robusto, affidabile",
+    "example": "We need a more robust backup system."
+   },
+   {
+    "term": "economic development",
+    "meaning": "sviluppo economico",
+    "example": "The region invests in economic development and new businesses."
+   }
+  ],
+  "gist": {
+   "prompt": "What is the video about?",
+   "translation": "Di cosa parla il video?",
+   "options": [
+    "A new space station built by Japan",
+    "Why satellites are getting more expensive",
+    "Small CubeSat satellites and how they are launched from the station"
+   ],
+   "correctIndex": 2,
+   "start": 31.37,
+   "end": 92.45
+  },
+  "questions": [
+   {
+    "prompt": "How big is one CubeSat unit?",
+    "translation": "Quanto è grande un'unità di CubeSat?",
+    "options": [
+     "50 × 50 × 50 cm",
+     "10 × 10 × 10 cm",
+     "1 × 1 × 1 m"
+    ],
+    "correctIndex": 1,
+    "start": 40.65,
+    "end": 49.91
+   },
+   {
+    "prompt": "How were the first small satellites launched from the station?",
+    "translation": "Come venivano lanciati i primi piccoli satelliti dalla stazione?",
+    "options": [
+     "Russian cosmonauts threw them into space by hand.",
+     "A small rocket launched them.",
+     "A robot arm placed them in orbit."
+    ],
+    "correctIndex": 0,
+    "start": 54.91,
+    "end": 62.3
+   },
+   {
+    "prompt": "What did the company Nanoracks build?",
+    "translation": "Cosa ha costruito l'azienda Nanoracks?",
+    "options": [
+     "A new airlock for the Kibo module",
+     "A satellite factory on the station",
+     "A more robust deployer that can launch up to 48U per cycle"
+    ],
+    "correctIndex": 2,
+    "start": 71.54,
+    "end": 86.32
+   }
+  ],
+  "transcript": [
+   {
+    "text": "The small satellite that's paying big dividends - A NASA ScienceCast The CubeSat is one of many types of satellites now found in space.",
+    "translation": "Il piccolo satellite che dà grandi risultati – Una ScienceCast della NASA. Il CubeSat è uno dei tanti tipi di satelliti che oggi si trovano nello spazio.",
+    "start": 31.37,
+    "end": 40.65
+   },
+   {
+    "text": "It is one of the smallest; one \"unit\" is a compact 10 by 10 by 10cm cube and is commonly referred to as 1U.",
+    "translation": "È uno dei più piccoli: un'«unità» è un cubo compatto di 10 per 10 per 10 cm ed è comunemente chiamata 1U.",
+    "start": 40.65,
+    "end": 49.91
+   },
+   {
+    "text": "And it can be deployed for a fraction of what its larger cousins cost.",
+    "translation": "E può essere messo in orbita per una frazione di quanto costano i suoi cugini più grandi.",
+    "start": 49.91,
+    "end": 54.91
+   },
+   {
+    "text": "Early small satellites launched from the station were literally thrown into space by Russian cosmonauts!",
+    "translation": "I primi piccoli satelliti lanciati dalla stazione venivano letteralmente lanciati a mano nello spazio dai cosmonauti russi!",
+    "start": 54.91,
+    "end": 62.3
+   },
+   {
+    "text": "In 2012, crewmembers began utilizing the airlock in the Japanese Kibo module to deploy up to 6U of CubeSats per airlock cycle.",
+    "translation": "Nel 2012 l'equipaggio ha iniziato a usare la camera di equilibrio del modulo giapponese Kibo per rilasciare fino a 6U di CubeSat per ciclo.",
+    "start": 62.3,
+    "end": 71.54
+   },
+   {
+    "text": "And not long after, the American company Nanoracks built and began operating an even more robust deployer on the station, capable of launching up to 48U per cycle.",
+    "translation": "E poco dopo l'azienda americana Nanoracks ha costruito e iniziato a gestire sulla stazione un sistema di rilascio ancora più robusto, capace di lanciare fino a 48U per ciclo.",
+    "start": 71.54,
+    "end": 86.32
+   },
+   {
+    "text": "Mike Read is the manager of space station business and economic development at Johnson Space Center.",
+    "translation": "Mike Read è il responsabile delle attività commerciali e dello sviluppo economico della stazione spaziale al Johnson Space Center.",
+    "start": 86.32,
+    "end": 92.45
+   }
+  ],
+  "clozeLines": [
+   1,
+   2,
+   4,
+   5
+  ],
+  "shadowingLines": [
+   2,
+   3
+  ]
+ },
+ {
+  "id": "nasa-JPL-20200713-TECHf-0001-Mars-Helicopter-Mission-Overview-2",
+  "source": "nasa",
+  "title": "Mars Helicopter: the first flights",
+  "credit": "NASA (JPL)",
+  "license": "Public domain (NASA)",
+  "pageURL": "https://images.nasa.gov/details/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview",
+  "mediaURL": "https://images-assets.nasa.gov/video/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview/JPL-20200713-TECHf-0001-Mars%20Helicopter%20Mission%20Overview~mobile.mp4",
+  "start": 118.27,
+  "end": 179.44,
+  "level": "C1",
+  "theme": "tecnologia",
+  "accent": "US",
+  "wpm": 200,
+  "keywords": [
+   {
+    "term": "successive",
+    "meaning": "successivo, uno dopo l'altro",
+    "example": "Sales grew for three successive quarters."
+   },
+   {
+    "term": "telemetry",
+    "meaning": "telemetria (dati inviati a distanza da un sistema)",
+    "example": "The app sends telemetry so we can spot crashes."
+   },
+   {
+    "term": "nothing is a given",
+    "meaning": "niente è scontato (modo di dire)",
+    "example": "We're the favourites, but nothing is a given."
+   },
+   {
+    "term": "to pull it off",
+    "meaning": "farcela, riuscire in qualcosa di difficile (phrasal verb)",
+    "example": "The deadline is tight, but I think we can pull it off."
+   },
+   {
+    "term": "glitch",
+    "meaning": "intoppo, piccolo malfunzionamento",
+    "example": "A glitch in the payment system stopped all orders for an hour."
+   },
+   {
+    "term": "high risk",
+    "meaning": "ad alto rischio",
+    "example": "Launching without testing is a high-risk strategy."
+   }
+  ],
+  "gist": {
+   "prompt": "How does the team feel about the first flights on Mars?",
+   "translation": "Come si sente la squadra riguardo ai primi voli su Marte?",
+   "options": [
+    "Worried because the tests on Earth failed",
+    "Confident, but aware that it is still high risk",
+    "Sure that nothing can go wrong"
+   ],
+   "correctIndex": 1,
+   "start": 118.27,
+   "end": 179.44
+  },
+  "questions": [
+   {
+    "prompt": "How high will most flights be?",
+    "translation": "A che altezza saranno la maggior parte dei voli?",
+    "options": [
+     "About 50 meters",
+     "Less than one meter",
+     "Three to five meters"
+    ],
+    "correctIndex": 2,
+    "start": 118.27,
+    "end": 120.84
+   },
+   {
+    "prompt": "What is the main priority for the data sent back?",
+    "translation": "Qual è la priorità per i dati inviati a Terra?",
+    "options": [
+     "Engineering telemetry, more than images",
+     "High-quality photos of Mars",
+     "Videos for social media"
+    ],
+    "correctIndex": 0,
+    "start": 130.98,
+    "end": 139.1
+   },
+   {
+    "prompt": "Where is the helicopter right now?",
+    "translation": "Dove si trova l'elicottero in questo momento?",
+    "options": [
+     "In a test lab on Earth",
+     "Bolted onto the Perseverance rover",
+     "Already flying on Mars"
+    ],
+    "correctIndex": 1,
+    "start": 161.59,
+    "end": 170.86
+   }
+  ],
+  "transcript": [
+   {
+    "text": "Most of the flights will be at the three to five meter height.",
+    "translation": "La maggior parte dei voli sarà a un'altezza di tre-cinque metri.",
+    "start": 118.27,
+    "end": 120.84
+   },
+   {
+    "text": "We will be going horizontally, again, at a few meters per second.",
+    "translation": "Ci muoveremo in orizzontale, anche qui a pochi metri al secondo.",
+    "start": 120.84,
+    "end": 124.49
+   },
+   {
+    "text": "Only go out, you know, 50, 70 meters and come back.",
+    "translation": "Andremo solo fino a 50, 70 metri e poi torneremo.",
+    "start": 124.49,
+    "end": 127.22
+   },
+   {
+    "text": "In successive flights, we will probably push that further, try to go further.",
+    "translation": "Nei voli successivi probabilmente ci spingeremo più in là, proveremo ad andare più lontano.",
+    "start": 127.22,
+    "end": 130.98
+   },
+   {
+    "text": "So our priority will be to get back engineering telemetry and not so much images, but I'm sure we'll return a few, you know, because they always look cool.",
+    "translation": "Quindi la nostra priorità sarà ricevere la telemetria tecnica e non tanto le immagini, ma sono sicuro che ne manderemo qualcuna, perché fanno sempre un bell'effetto.",
+    "start": 130.98,
+    "end": 139.1
+   },
+   {
+    "text": "At this point we've tested all we can on Earth.",
+    "translation": "A questo punto abbiamo testato tutto quello che potevamo sulla Terra.",
+    "start": 140.29,
+    "end": 143.71
+   },
+   {
+    "text": "We have mathematical models that shows how it will fly at Mars and we've tested it in the simulated environment that we can create on Earth.",
+    "translation": "Abbiamo modelli matematici che mostrano come volerà su Marte e lo abbiamo testato nell'ambiente simulato che possiamo creare sulla Terra.",
+    "start": 143.71,
+    "end": 151.88
+   },
+   {
+    "text": "It really is time now to do the real flight test at Mars.",
+    "translation": "Ora è davvero il momento di fare il vero test di volo su Marte.",
+    "start": 151.88,
+    "end": 156.49
+   },
+   {
+    "text": "Nothing is a given but we have done everything we can in terms of a test program here on Earth.",
+    "translation": "Niente è scontato, ma abbiamo fatto tutto il possibile in termini di programma di test qui sulla Terra.",
+    "start": 156.49,
+    "end": 161.59
+   },
+   {
+    "text": "The way it goes performing extremely well so far.",
+    "translation": "Finora si sta comportando estremamente bene.",
+    "start": 161.59,
+    "end": 164.09
+   },
+   {
+    "text": "It's been doing exactly the right thing even right now when it's bolted onto the Perseverance rover so it's very good chance that we will pull it off.",
+    "translation": "Sta facendo esattamente la cosa giusta anche adesso che è fissato con i bulloni al rover Perseverance, quindi ci sono ottime probabilità che ce la faremo.",
+    "start": 164.09,
+    "end": 170.86
+   },
+   {
+    "text": "But it's still high risk and none of us forget that you could have a glitch that could mean end of mission.",
+    "translation": "Ma è comunque ad alto rischio, e nessuno di noi dimentica che potrebbe capitare un intoppo che significherebbe la fine della missione.",
+    "start": 171.69,
+    "end": 179.44
+   }
+  ],
+  "clozeLines": [
+   3,
+   5,
+   8,
+   11
+  ],
+  "shadowingLines": [
+   5,
+   7,
+   8
+  ]
+ }
+]
