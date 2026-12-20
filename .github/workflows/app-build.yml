@@ -1,8 +1,14 @@
 name: App build (simulator)
 
 # Controllo di compilazione per il simulatore, senza firma.
-# Solo manuale: ogni build su Mac consuma minuti di GitHub Actions moltiplicati per 10.
+# Il repository è pubblico: i runner standard di GitHub sono gratuiti.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "EnglishTrain/**"
+      - "EnglishTrain.xcodeproj/**"
+      - ".github/workflows/app-build.yml"
   workflow_dispatch: {}
 
 jobs:
@@ -19,4 +25,11 @@ jobs:
             -sdk iphonesimulator \
             -destination "generic/platform=iOS Simulator" \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO
+            CODE_SIGNING_REQUIRED=NO | tee build.log
+      - name: Report compile errors
+        if: failure()
+        run: |
+          # Ogni errore diventa un'annotazione leggibile anche dalla pagina del commit.
+          grep -E "error:" build.log | sort -u | head -40 | while IFS= read -r line; do
+            echo "::error::${line}"
+          done

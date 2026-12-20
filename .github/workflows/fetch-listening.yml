@@ -4,6 +4,11 @@ name: Fetch listening candidates
 # e salva gli spezzoni candidati in content/candidates/. Nessuna chiave API necessaria.
 # Avvio manuale: Actions → Fetch listening candidates → Run workflow.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/fetch_candidates.py"
+      - ".github/workflows/fetch-listening.yml"
   workflow_dispatch:
     inputs:
       per_query:
