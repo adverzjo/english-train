@@ -20,11 +20,13 @@ jobs:
               for a in s.get("audios", []):
                   print("  AUDIO", json.dumps(a))
           PY
-          for u in $(python3 -c "import json;[print(a['download_url']) for s in json.load(open('s.json'))['data'] for a in s.get('audios',[]) if a.get('download_url')]"); do
-            echo "=== $u"
-            curl -s -o out.bin -D h.txt -L -A "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" "$u"
-            grep -i "^HTTP\|^content-type\|^location\|^content-length\|^server\|^cf-" h.txt
-            file out.bin; head -c 120 out.bin | xxd | head -3
-            echo "--- senza user agent del browser"
-            curl -s -o out2.bin -D h2.txt -L "$u"; grep -i "^HTTP\|^content-type" h2.txt; file out2.bin
-          done
+          python3 -c "import json;[print(s['id'], a['id']) for s in json.load(open('s.json'))['data'] for a in s.get('audios',[])]" > ids.txt
+          cat ids.txt
+          while read sid aid; do
+            for u in "https://tatoeba.org/audio/download/$aid" "https://tatoeba.org/en/audio/download/$aid" \
+                     "https://audio.tatoeba.org/sentences/eng/$sid.mp3" "https://api.tatoeba.org/unstable/audio/$aid/file" \
+                     "https://api.tatoeba.org/v1/audios/$aid/file" "https://api.tatoeba.org/v1/audio/$aid"; do
+              code=$(curl -s -o out.bin -w "%{http_code} %{content_type} %{url_effective}" -L "$u")
+              echo "$u -> $code $(file -b out.bin | cut -c1-60)"
+            done
+          done < ids.txt
