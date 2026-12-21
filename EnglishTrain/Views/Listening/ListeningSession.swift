@@ -543,6 +543,12 @@ struct ClipShadowingView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Color.etAmberDark)
                 }
+
+                if recorder.playbackFailed {
+                    Text("Non trovo la tua registrazione: riprova a registrare la frase.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.etRed)
+                }
                 if score != nil || selfCheck {
                     HStack(spacing: 10) {
                         Button { recorder.playRecording() } label: {

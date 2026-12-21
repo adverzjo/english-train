@@ -109,10 +109,17 @@ final class ShadowingRecorder {
     private let playback = AudioPlayer()
 
     var recordingURL: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("shadowing.caf")
+        FileManager.default.temporaryDirectory.appendingPathComponent("shadowing.m4a")
     }
 
-    var hasRecording: Bool { FileManager.default.fileExists(atPath: recordingURL.path) }
+    /// C'è una registrazione vera (non un file vuoto).
+    var hasRecording: Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: recordingURL.path)[.size] as? Int) ?? 0
+        return size > 1_000
+    }
+
+    /// Vero se l'ultima volta la tua voce non è partita.
+    var playbackFailed = false
 
     /// Vero se è collegato un auricolare: serve per lo shadowing in contemporanea.
     var headphonesConnected: Bool {
@@ -154,12 +161,21 @@ final class ShadowingRecorder {
         prepareSession()
         transcript = ""
         gotFinal = false
+        playbackFailed = false
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { return }
 
         try? FileManager.default.removeItem(at: recordingURL)
-        let audioFile = try? AVAudioFile(forWriting: recordingURL, settings: format.settings)
+        // AAC (come i memo vocali): si riproduce senza problemi. Il file riceve i campioni del microfono così come sono.
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: format.sampleRate,
+            AVNumberOfChannelsKey: format.channelCount,
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+        ]
+        let audioFile = try? AVAudioFile(forWriting: recordingURL, settings: settings,
+                                         commonFormat: format.commonFormat, interleaved: format.isInterleaved)
         file = audioFile
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
@@ -200,7 +216,8 @@ final class ShadowingRecorder {
         engine.stop()
         engine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
-        file = nil // chiude il file della registrazione
+        file?.close() // chiude il file subito: senza, a volte restava incompleto e non si riascoltava
+        file = nil
         isRecording = false
         if task != nil {
             isTranscribing = true
@@ -233,7 +250,15 @@ final class ShadowingRecorder {
     }
 
     func playRecording() {
-        playback.play(url: hasRecording ? recordingURL : nil)
+        guard hasRecording else {
+            playbackFailed = true
+            return
+        }
+        playbackFailed = false
+        Task {
+            await playback.playNow(url: recordingURL)
+            playbackFailed = playback.failed
+        }
     }
 }
 
