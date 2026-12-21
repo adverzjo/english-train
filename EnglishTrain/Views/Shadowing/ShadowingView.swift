@@ -14,6 +14,8 @@ struct ShadowingView: View {
     @State private var player = AudioPlayer()
     @State private var practiced = 0
     @State private var score: ShadowingScore?
+    /// Registrato, ma iOS non ha riconosciuto parole: ti riascolti e valuti tu.
+    @State private var selfCheck = false
     @State private var slow = true
     @State private var finished = false
 
@@ -43,7 +45,12 @@ struct ShadowingView: View {
                     MissingAudioNote(text: "Sei offline: questa frase non ha l’audio originale. Leggila ad alta voce e registrati lo stesso.")
                 }
                 if recorder.permissionDenied {
-                    MissingAudioNote(text: "Per lo shadowing servono microfono e riconoscimento vocale: attivali in Impostazioni.")
+                    MissingAudioNote(text: "Per lo shadowing serve il microfono: attivalo in Impostazioni → English Train.")
+                }
+                if selfCheck {
+                    MissingAudioNote(text: recorder.recognitionUnavailable
+                        ? "Il riconoscimento vocale di iPhone non è disponibile (controlla Impostazioni → Generali → Tastiera → Dettatura). Riascoltati e confrontati con l’originale."
+                        : "Non ho riconosciuto parole: prova a parlare più vicino al microfono, oppure riascoltati e confrontati con l’originale.")
                 }
 
                 if let tip = score?.tip {
@@ -173,7 +180,7 @@ struct ShadowingView: View {
                 .accessibilityLabel("Ascolta l’originale")
                 .disabled(sentence.audioURL == nil)
             }
-            if score != nil {
+            if score != nil || selfCheck {
                 HStack(spacing: 10) {
                     Button { recorder.playRecording() } label: {
                         Label("La tua voce", systemImage: "person.wave.2")
@@ -182,7 +189,7 @@ struct ShadowingView: View {
                     Button(index + 1 < sentences.count ? "Frase successiva" : "Fine") { next() }
                         .buttonStyle(PrimaryButtonStyle())
                 }
-            } else if !recorder.isRecording {
+            } else if !recorder.isRecording && !recorder.isTranscribing {
                 Button(index + 1 < sentences.count ? "Salta questa frase" : "Finisci qui") { next() }
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color.etMuted)
@@ -194,10 +201,17 @@ struct ShadowingView: View {
     private func toggleRecording(_ sentence: SampleContent.ShadowingSentence) async {
         if recorder.isRecording {
             await recorder.stop()
-            score = ShadowingScore.compare(target: sentence.text, spoken: recorder.transcript)
+            if recorder.transcript.isEmpty {
+                score = nil
+                selfCheck = true
+            } else {
+                score = ShadowingScore.compare(target: sentence.text, spoken: recorder.transcript)
+            }
         } else {
             guard await recorder.requestPermissions() else { return }
             score = nil
+            selfCheck = false
+            recorder.prepareSession()
             player.play(url: sentence.audioURL, rate: slow ? 0.75 : 1)
             recorder.start()
         }
@@ -218,11 +232,12 @@ struct ShadowingView: View {
     }
 
     private func next() {
-        if score != nil {
+        if score != nil || selfCheck {
             profile.shadowingSentences += 1
             practiced += 1
         }
         score = nil
+        selfCheck = false
         recorder.transcript = ""
         // Bastano 3 frasi ripetute perché l'attività del giorno sia fatta.
         if practiced >= 3 { profile.complete(.shadowing) }

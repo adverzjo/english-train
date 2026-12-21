@@ -477,6 +477,7 @@ private struct ClipShadowingView: View {
     @State private var index = 0
     @State private var recorder = ShadowingRecorder()
     @State private var score: ShadowingScore?
+    @State private var selfCheck = false
 
     private var lines: [ListeningClip.Line] {
         clip.shadowingLines.compactMap { clip.transcript.indices.contains($0) ? clip.transcript[$0] : nil }
@@ -532,13 +533,30 @@ private struct ClipShadowingView: View {
                     }
                     .buttonStyle(PrimaryButtonStyle(background: .etRed))
                 }
-                if score != nil {
-                    Button(index + 1 < lines.count ? "Frase successiva" : "Avanti") {
-                        score = nil
-                        if index + 1 < lines.count { index += 1 } else { onDone() }
+                if recorder.isTranscribing {
+                    ProgressView("Ascolto quello che hai detto…").font(.system(size: 13))
+                }
+                if selfCheck {
+                    Text(recorder.recognitionUnavailable
+                         ? "Il riconoscimento vocale di iPhone non è disponibile: riascoltati e confrontati con l’originale."
+                         : "Non ho riconosciuto parole: riascoltati e confrontati con l’originale.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.etAmberDark)
+                }
+                if score != nil || selfCheck {
+                    HStack(spacing: 10) {
+                        Button { recorder.playRecording() } label: {
+                            Label("La tua voce", systemImage: "person.wave.2")
+                        }
+                        .buttonStyle(OutlineButtonStyle())
+                        Button(index + 1 < lines.count ? "Frase successiva" : "Avanti") {
+                            score = nil
+                            selfCheck = false
+                            if index + 1 < lines.count { index += 1 } else { onDone() }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
                     }
-                    .buttonStyle(PrimaryButtonStyle())
-                } else if !recorder.isRecording {
+                } else if !recorder.isRecording && !recorder.isTranscribing {
                     Button(index + 1 < lines.count ? "Salta questa frase" : "Salta e vai avanti") {
                         if index + 1 < lines.count { index += 1 } else { onDone() }
                     }
@@ -555,10 +573,17 @@ private struct ClipShadowingView: View {
     private func toggle(_ line: ListeningClip.Line) async {
         if recorder.isRecording {
             await recorder.stop()
-            score = ShadowingScore.compare(target: line.text, spoken: recorder.transcript)
+            if recorder.transcript.isEmpty {
+                score = nil
+                selfCheck = true
+            } else {
+                score = ShadowingScore.compare(target: line.text, spoken: recorder.transcript)
+            }
         } else {
             guard await recorder.requestPermissions() else { return }
             score = nil
+            selfCheck = false
+            recorder.prepareSession()
             play(line.start, line.end)
             recorder.start()
         }

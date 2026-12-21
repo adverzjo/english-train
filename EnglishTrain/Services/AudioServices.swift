@@ -66,6 +66,9 @@ final class AudioPlayer {
 }
 
 /// Registra la voce durante lo shadowing e la trascrive con il riconoscimento vocale di iOS.
+/// Registra la tua voce e la trascrive mentre parli (riconoscimento vocale di iOS).
+/// Non resta mai bloccato: dopo lo stop aspetta al massimo 3 secondi il risultato finale,
+/// poi usa quello che ha capito fino a quel momento.
 @MainActor
 @Observable
 final class ShadowingRecorder {
@@ -73,12 +76,19 @@ final class ShadowingRecorder {
     var isTranscribing = false
     var transcript = ""
     var permissionDenied = false
+    /// Vero se iOS non riesce a riconoscere la voce (per esempio con Dettatura disattivata).
+    var recognitionUnavailable = false
 
-    private var recorder: AVAudioRecorder?
+    private let engine = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var file: AVAudioFile?
+    private var gotFinal = false
+    private var waiter: CheckedContinuation<Void, Never>?
     private let playback = AudioPlayer()
 
     var recordingURL: URL {
-        FileManager.default.temporaryDirectory.appendingPathComponent("shadowing.m4a")
+        FileManager.default.temporaryDirectory.appendingPathComponent("shadowing.caf")
     }
 
     var hasRecording: Bool { FileManager.default.fileExists(atPath: recordingURL.path) }
@@ -97,75 +107,112 @@ final class ShadowingRecorder {
                 continuation.resume(returning: status == .authorized)
             }
         }
-        permissionDenied = !(mic && speech)
-        return mic && speech
+        // Senza microfono non si può fare niente; senza riconoscimento si registra lo stesso.
+        permissionDenied = !mic
+        recognitionUnavailable = !speech
+        return mic
+    }
+
+    /// Da chiamare prima di far partire l'audio originale, così registrazione e ascolto convivono.
+    func prepareSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+        try? session.setActive(true)
+    }
+
+    private func makeRecognizer() -> SFSpeechRecognizer? {
+        for id in ["en-GB", "en-US", "en"] {
+            if let recognizer = SFSpeechRecognizer(locale: Locale(identifier: id)), recognizer.isAvailable {
+                return recognizer
+            }
+        }
+        return nil
     }
 
     func start() {
+        prepareSession()
+        transcript = ""
+        gotFinal = false
+        let input = engine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else { return }
+
+        try? FileManager.default.removeItem(at: recordingURL)
+        let audioFile = try? AVAudioFile(forWriting: recordingURL, settings: format.settings)
+        file = audioFile
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        self.request = request
+
+        if !recognitionUnavailable, let recognizer = makeRecognizer() {
+            task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+                let text = result?.bestTranscription.formattedString
+                let isFinal = result?.isFinal ?? false
+                let failed = error != nil
+                Task { @MainActor in
+                    guard let self else { return }
+                    if let text, !text.isEmpty { self.transcript = text }
+                    if isFinal || failed { self.finishWaiting() }
+                }
+            }
+        } else {
+            recognitionUnavailable = true
+        }
+
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+            try? audioFile?.write(from: buffer)
+        }
+        engine.prepare()
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
-            try session.setActive(true)
-            let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 44_100,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-            ]
-            transcript = ""
-            recorder = try AVAudioRecorder(url: recordingURL, settings: settings)
-            recorder?.record()
+            try engine.start()
             isRecording = true
         } catch {
+            input.removeTap(onBus: 0)
             isRecording = false
         }
     }
 
     func stop() async {
-        recorder?.stop()
+        guard isRecording else { return }
+        engine.stop()
+        engine.inputNode.removeTap(onBus: 0)
+        request?.endAudio()
+        file = nil // chiude il file della registrazione
         isRecording = false
-        isTranscribing = true
-        transcript = await transcribe(url: recordingURL)
-        isTranscribing = false
+        if task != nil {
+            isTranscribing = true
+            await waitForFinal(seconds: 3)
+            isTranscribing = false
+        }
+        task?.cancel()
+        task = nil
+        request = nil
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, options: [])
+    }
+
+    private func waitForFinal(seconds: Double) async {
+        if gotFinal { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            waiter = continuation
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(seconds))
+                self.finishWaiting()
+            }
+        }
+    }
+
+    private func finishWaiting() {
+        gotFinal = true
+        if let waiter {
+            self.waiter = nil
+            waiter.resume()
+        }
     }
 
     func playRecording() {
         playback.play(url: hasRecording ? recordingURL : nil)
-    }
-
-    /// Trascrizione sul dispositivo quando possibile (gratis e privata).
-    private func transcribe(url: URL) async -> String {
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-GB")), recognizer.isAvailable else {
-            return ""
-        }
-        let request = SFSpeechURLRecognitionRequest(url: url)
-        request.shouldReportPartialResults = false
-        if recognizer.supportsOnDeviceRecognition {
-            request.requiresOnDeviceRecognition = true
-        }
-        let flag = ResumeFlag()
-        return await withCheckedContinuation { (continuation: CheckedContinuation<String, Never>) in
-            _ = recognizer.recognitionTask(with: request) { result, error in
-                if let result, result.isFinal {
-                    if flag.claim() { continuation.resume(returning: result.bestTranscription.formattedString) }
-                } else if error != nil {
-                    if flag.claim() { continuation.resume(returning: "") }
-                }
-            }
-        }
-    }
-}
-
-/// Evita di riprendere due volte la stessa continuation.
-private final class ResumeFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var done = false
-    func claim() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if done { return false }
-        done = true
-        return true
     }
 }
 
