@@ -1,0 +1,22 @@
+name: Probe audio
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probe-audio.yml"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, urllib.request, collections
+          lic = collections.Counter(); auth = collections.Counter()
+          for page in range(5):
+              url = "https://api.tatoeba.org/v1/sentences?lang=eng&has_audio=yes&include=audios&limit=100&sort=random"
+              d = json.load(urllib.request.urlopen(url))
+              for s in d["data"]:
+                  for a in s.get("audios", []):
+                      lic[str(a.get("license"))] += 1; auth[(a.get("author"), str(a.get("license")))] += 1
+          print("LICENZE", lic.most_common())
+          print("AUTORI", auth.most_common(25))
+          PY
