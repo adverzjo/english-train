@@ -12,11 +12,13 @@ jobs:
           curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open/all" > o.html
           echo "=== OPEN SERIES"; grep -o 'href="/series/[^"]*"' o.html | sort -u | wc -l; grep -o 'href="/series/[^"]*"' o.html | sort -u | head -40
           grep -o 'href="[^"]*page=[0-9]*[^"]*"' o.html | sort -u | head -5
-          S=$(grep -o 'href="/series/[^"]*"' o.html | sort -u | sed -n 3p | cut -d'"' -f2)
+          echo "pages:"; for p in 1 2 3 4 5 6 7 8 9 10; do n=$(curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open/all?page=$p" | grep -o 'href="/series/[^"]*"' | sort -u | wc -l); echo "page $p: $n"; done
+          S=/series/future-business
           echo "=== SERIES $S"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk$S" > s.html
-          grep -o 'https://podcasts.ox.ac.uk/feeds/[^"]*' s.html | sort -u
+          grep -o '[^"]*feeds/[^"]*' s.html | sort -u
+          grep -o 'href="/[a-z0-9-]*"' s.html | sort -u | head -12
           grep -io '[^<>]\{0,120\}creativecommons[^<>]\{0,120\}' s.html | head -3
-          F=$(grep -o 'https://podcasts.ox.ac.uk/feeds/[^"]*' s.html | sort -u | head -1)
+          F=$(grep -o '[^"]*feeds/[^"]*audio.xml' s.html | sort -u | head -1); case "$F" in /*) F="https://podcasts.ox.ac.uk$F";; esac
           echo "=== FEED $F"; curl -sL -A "$UA" "$F" > f.xml
           python3 - <<'PY'
           import re
