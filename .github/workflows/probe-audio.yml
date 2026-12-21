@@ -1,0 +1,30 @@
+name: Probe audio
+# Diagnostica: controlla cosa restituiscono i link audio di Tatoeba (si avvia da solo quando questo file cambia).
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/probe-audio.yml"]
+  workflow_dispatch: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tatoeba audio links
+        run: |
+          curl -s "https://api.tatoeba.org/v1/sentences?lang=eng&has_audio=yes&include=audios&limit=3&sort=random&word_count=5-8" > s.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("s.json"))
+          for s in d.get("data", []):
+              print("SENTENCE", s["text"])
+              for a in s.get("audios", []):
+                  print("  AUDIO", json.dumps(a))
+          PY
+          for u in $(python3 -c "import json;[print(a['download_url']) for s in json.load(open('s.json'))['data'] for a in s.get('audios',[]) if a.get('download_url')]"); do
+            echo "=== $u"
+            curl -s -o out.bin -D h.txt -L -A "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" "$u"
+            grep -i "^HTTP\|^content-type\|^location\|^content-length\|^server\|^cf-" h.txt
+            file out.bin; head -c 120 out.bin | xxd | head -3
+            echo "--- senza user agent del browser"
+            curl -s -o out2.bin -D h2.txt -L "$u"; grep -i "^HTTP\|^content-type" h2.txt; file out2.bin
+          done
