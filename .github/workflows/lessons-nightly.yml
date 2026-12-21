@@ -47,8 +47,10 @@ jobs:
       - name: Install wordfreq
         run: pip install wordfreq
 
-      - name: Fetch new videos
-        run: python3 tools/fetch_candidates.py --nasa-items "${{ github.event.inputs.nasa_items || '400' }}" --archive-items 400
+      - name: Fetch new videos and podcasts
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: python3 tools/fetch_candidates.py --nasa-items "${{ github.event.inputs.nasa_items || '400' }}" --archive-items 400 --oxford-items 120
 
       - name: Write lessons
         env:

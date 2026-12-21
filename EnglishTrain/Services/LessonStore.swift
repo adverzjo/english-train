@@ -63,9 +63,9 @@ final class LessonStore {
     /// Un video già ascoltato (il più recente), per lo shadowing e "Completa il testo" sulle stesse frasi.
     /// Se non ne hai ancora fatto nessuno, quello del giorno.
     func practiceClip(level: CEFRLevel) -> ListeningClip? {
-        if let heard = completed.first(where: { !$0.isAudioOnly }) { return heard }
-        if let today = today(level: level), !today.isAudioOnly { return today }
-        return clips.filter { !$0.isAudioOnly }.min { abs($0.cefr.rawValue - level.rawValue) < abs($1.cefr.rawValue - level.rawValue) }
+        if let heard = completed.first(where: { !$0.isPlaylist }) { return heard }
+        if let today = today(level: level), !today.isPlaylist { return today }
+        return clips.filter { !$0.isPlaylist }.min { abs($0.cefr.rawValue - level.rawValue) < abs($1.cefr.rawValue - level.rawValue) }
     }
 
     /// Le lezioni già fatte, dalla più recente: per il ripasso.

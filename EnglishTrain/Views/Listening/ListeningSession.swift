@@ -61,12 +61,17 @@ struct ListeningClip: Codable, Identifiable {
         switch source {
         case "nasa": "NASA"
         case "tatoeba": "Tatoeba"
+        case "oxford": "University of Oxford"
+        case "archive": "Internet Archive"
         default: "Wikimedia Commons"
         }
     }
     /// Le registrazioni frase per frase (vuoto per i video).
     var playlist: [String] { transcript.compactMap(\.audio).map(TatoebaAudio.fixed) }
-    var isAudioOnly: Bool { !playlist.isEmpty }
+    /// Frasi registrate una per una (Tatoeba), invece di un unico file.
+    var isPlaylist: Bool { !playlist.isEmpty }
+    /// Senza immagini: frasi Tatoeba o podcast (Oxford).
+    var isAudioOnly: Bool { isPlaylist || mediaURL.lowercased().hasSuffix(".mp3") || mediaURL.lowercased().hasSuffix(".m4a") }
 }
 
 // MARK: - Player video (HTML5 in una WKWebView: legge MP4 e WebM)
@@ -120,7 +125,7 @@ struct MediaPlayerView: UIViewRepresentable {
         .audio #badge{display:flex}</style>
         </head><body>
         <video id="v" playsinline webkit-playsinline preload="metadata" controls></video>
-        <div id="badge">🎧 Voci reali da Tatoeba</div>
+        <div id="badge">🎧 Solo audio</div>
         <script>
         var v = document.getElementById('v');
         var stopAt = null;
@@ -128,6 +133,7 @@ struct MediaPlayerView: UIViewRepresentable {
         var queue = [];
         v.src = \(source);
         if (list.length) { document.documentElement.className = 'audio'; v.controls = false; }
+        else if (/\.(mp3|m4a)(\?|$)/i.test(v.src)) { document.documentElement.className = 'audio'; }
         v.addEventListener('ended', function () {
           if (queue.length) { v.src = queue.shift(); v.play(); }
         });

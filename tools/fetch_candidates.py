@@ -413,6 +413,135 @@ def archive_candidates(seen, budget, offset):
     return results
 
 
+# ---------- University of Oxford (podcast "Open Education", licenza CC, trascritti con Whisper) ----------
+
+OXFORD = "https://podcasts.ox.ac.uk"
+# Le serie con queste parole vengono prima (business, tecnologia, carriera, scienza).
+OXFORD_THEMES = [
+    ("business", ("business", "econom", "entrepreneur", "finance", "management", "saids", "sbs", "market", "csae")),
+    ("tecnologia", ("ai", "artificial", "internet", "oii", "digital", "data", "computer", "tech", "interface", "cyber")),
+    ("carriera", ("career", "leadership", "education", "work", "academia", "power-and-privilege")),
+    ("scienza", ("science", "health", "medicine", "immun", "neuro", "climate", "physics", "biology", "evidence")),
+]
+
+
+def oxford_series():
+    """Tutte le serie della sezione Open Education (licenza Creative Commons), con un tema."""
+    found = []
+    for page in range(0, 12):
+        html = get_text(f"{OXFORD}/open/all", {"page": page})
+        slugs = sorted(set(re.findall(r'href="/series/([a-z0-9-]+)"', html)))
+        if not slugs:
+            break
+        found += [s for s in slugs if s not in found]
+    themed = []
+    for slug in found:
+        theme = next((t for t, keys in OXFORD_THEMES if any(k in slug.split("-") or k in slug for k in keys)), "quotidiano")
+        themed.append((theme, slug))
+    order = {t: i for i, (t, _) in enumerate(OXFORD_THEMES)}
+    return sorted(themed, key=lambda x: order.get(x[0], 9))
+
+
+def whisper_segment(audio_url, start, seconds, key):
+    """Ritaglia l'audio con ffmpeg e lo trascrive con Whisper su Groq. Restituisce i segmenti con i tempi."""
+    import subprocess, tempfile, os
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = os.path.join(tmp, "clip.mp3")
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(start), "-t", str(seconds), "-i", audio_url,
+                        "-ac", "1", "-ar", "16000", "-b:a", "32k", clip], check=True, timeout=180)
+        boundary = "----englishtrain" + str(int(time.time() * 1000))
+        fields = [("model", "whisper-large-v3"), ("response_format", "verbose_json"), ("language", "en"),
+                  ("temperature", "0")]
+        body = b""
+        for name, value in fields:
+            body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").encode()
+        with open(clip, "rb") as f:
+            audio = f.read()
+        body += (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.mp3\"\r\n"
+                 f"Content-Type: audio/mpeg\r\n\r\n").encode() + audio + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request("https://api.groq.com/openai/v1/audio/transcriptions", data=body, method="POST",
+                                     headers={"Authorization": f"Bearer {key}", "User-Agent": USER_AGENT,
+                                              "Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.loads(r.read().decode("utf-8")).get("segments", [])
+
+
+def oxford_candidates(seen, budget, offset):
+    import os
+    key = os.environ.get("GROQ_API_KEY", "").strip()
+    if not key:
+        print("Oxford: manca GROQ_API_KEY, salto (serve Whisper per le trascrizioni).")
+        return []
+    results, transcribed = [], 0
+    stats = {"serie": 0, "episodi": 0, "scartati_qualità": 0}
+    series = oxford_series()
+    print(f"Oxford: {len(series)} serie Open Education")
+    k = offset % max(1, len(series))
+    # Prima i temi di lavoro; dentro, si parte ogni notte da un punto diverso.
+    series = sorted(series[k:] + series[:k], key=lambda x: [t for t, _ in OXFORD_THEMES].index(x[0])
+                    if x[0] in [t for t, _ in OXFORD_THEMES] else 9)
+    for theme, slug in series:
+        if transcribed >= budget:
+            break
+        try:
+            page = get_text(f"{OXFORD}/series/{slug}")
+            feed_path = next(iter(re.findall(r'(/feeds/[0-9a-f-]+/audio\.xml)', page)), None)
+            if not feed_path:
+                continue
+            feed = get_text(OXFORD + feed_path)
+        except Exception as e:
+            print(f"Oxford {slug}: {e}", file=sys.stderr)
+            continue
+        stats["serie"] += 1
+        channel_title = html_unescape(next(iter(re.findall(r"<title>(.*?)</title>", feed)), slug))
+        for item in re.findall(r"<item>(.*?)</item>", feed, re.S)[:6]:
+            if transcribed >= budget:
+                break
+            enclosure = re.search(r'<enclosure url="([^"]+)"', item)
+            guid = re.search(r"<guid[^>]*>(.*?)</guid>", item)
+            title = html_unescape(next(iter(re.findall(r"<title>(.*?)</title>", item)), ""))
+            link = next(iter(re.findall(r"<link>(.*?)</link>", item)), f"{OXFORD}/series/{slug}")
+            duration = int(next(iter(re.findall(r"<itunes:duration>(\d+)</itunes:duration>", item)), "0") or 0)
+            if not enclosure or not guid or duration < 300:
+                continue
+            ident = guid.group(1)
+            if f"oxford:{ident}" in seen:
+                continue
+            seen.add(f"oxford:{ident}")
+            stats["episodi"] += 1
+            start = int(duration * 0.3)  # dopo le presentazioni, nel vivo della conversazione
+            try:
+                segments = whisper_segment(enclosure.group(1), start, 160, key)
+                transcribed += 1
+            except urllib.error.HTTPError as e:
+                print(f"Whisper: errore {e.code} {e.read()[:200]!r}", file=sys.stderr)
+                if e.code == 429:
+                    print(f"Oxford: {stats}, spezzoni {len(results)} (quota Whisper finita)")
+                    return results
+                continue
+            except Exception as e:
+                print(f"Oxford audio {ident}: {e}", file=sys.stderr)
+                continue
+            good = [s for s in segments if s.get("avg_logprob", -1) > -0.7 and s.get("no_speech_prob", 1) < 0.5]
+            if len(good) < max(6, len(segments) * 0.8):
+                stats["scartati_qualità"] += 1
+                continue
+            cues = [(start + float(s["start"]), start + float(s["end"]), s["text"].strip()) for s in good if s["text"].strip()]
+            safe_id = re.sub(r"[^A-Za-z0-9]+", "-", ident)[-60:]
+            results += build_candidates(
+                "oxford", safe_id, title or channel_title, f"{channel_title} · University of Oxford",
+                "CC BY-NC-SA (University of Oxford, uso non commerciale)", link, enclosure.group(1), theme, cues, None)
+            time.sleep(3)
+    print(f"Oxford: {stats}, spezzoni {len(results)}")
+    return results
+
+
+def html_unescape(text):
+    import html
+    text = re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", text, flags=re.S)
+    return html.unescape(text).strip()
+
+
 def main():
     import os
     parser = argparse.ArgumentParser()
@@ -420,6 +549,7 @@ def main():
     parser.add_argument("--nasa-items", type=int, default=400, help="video NASA nuovi da controllare")
     parser.add_argument("--commons-items", type=int, default=120)
     parser.add_argument("--archive-items", type=int, default=400)
+    parser.add_argument("--oxford-items", type=int, default=120, help="spezzoni Oxford da trascrivere con Whisper")
     args = parser.parse_args()
 
     pool = {"seen": [], "candidates": []}
@@ -436,6 +566,10 @@ def main():
 
     offset = dt.date.today().toordinal()
     new = nasa_candidates(seen, args.nasa_items, offset) + commons_candidates(seen, args.commons_items, offset)
+    try:
+        new += oxford_candidates(seen, args.oxford_items, offset)
+    except Exception as e:
+        print(f"Oxford non disponibile: {e}", file=sys.stderr)
     try:
         new += archive_candidates(seen, args.archive_items, offset)
     except Exception as e:  # un problema con l'Archive non deve fermare il resto

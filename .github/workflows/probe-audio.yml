@@ -7,24 +7,19 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          UA="Mozilla/5.0 EnglishTrainContentBot"
-          curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open/all" > o.html
-          echo "=== OPEN SERIES"; grep -o 'href="/series/[^"]*"' o.html | sort -u | wc -l; grep -o 'href="/series/[^"]*"' o.html | sort -u | head -40
-          grep -o 'href="[^"]*page=[0-9]*[^"]*"' o.html | sort -u | head -5
-          echo "pages:"; for p in 1 2 3 4 5 6 7 8 9 10; do n=$(curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open/all?page=$p" | grep -o 'href="/series/[^"]*"' | sort -u | wc -l); echo "page $p: $n"; done
-          S=/series/future-business
-          echo "=== SERIES $S"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk$S" > s.html
-          grep -o '[^"]*feeds/[^"]*' s.html | sort -u
-          grep -o 'href="/[a-z0-9-]*"' s.html | sort -u | head -12
-          grep -io '[^<>]\{0,120\}creativecommons[^<>]\{0,120\}' s.html | head -3
-          F=$(grep -o '[^"]*feeds/[^"]*audio.xml' s.html | sort -u | head -1); case "$F" in /*) F="https://podcasts.ox.ac.uk$F";; esac
-          echo "=== FEED $F"; curl -sL -A "$UA" "$F" > f.xml
-          python3 - <<'PY'
-          import re
-          x=open('f.xml').read()
-          print("channel copyright:", re.findall(r'<copyright>(.*?)</copyright>', x)[:1])
-          print("cc mentions:", re.findall(r'[^<>"]{0,60}creativecommons[^<>"]{0,80}', x)[:3])
-          items=re.findall(r'<item>(.*?)</item>', x, re.S); print("items", len(items))
-          if items: print(items[0][:2500])
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install wordfreq
+      - name: Oxford + Whisper (3 episodi)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          cd tools && python3 - <<'PY'
+          import json, fetch_candidates as f
+          out = f.oxford_candidates(set(), 3, 0)
+          for c in out:
+              print("CAND", c["id"], c["estimated_level"], c["wpm"], c["theme"], c["title"][:60])
+              for s in c["sentences"][:4]:
+                  print("   ", round(s["start"],1), round(s["end"],1), s["text"])
           PY
