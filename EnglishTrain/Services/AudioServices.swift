@@ -8,7 +8,7 @@ import Speech
 enum TatoebaAudio {
     static func fixed(_ link: String) -> String {
         guard link.contains("api.tatoeba.org"),
-              let match = link.firstMatch(of: /\/audios?\/(\d+)\/file/) else { return link }
+              let match = link.firstMatch(of: #/\/audios?\/(\d+)\/file/#) else { return link }
         return "https://tatoeba.org/audio/download/\(match.1)"
     }
 
