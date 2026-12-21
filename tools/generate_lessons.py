@@ -519,6 +519,8 @@ def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
             if sid in used_sentences or s["text"].lower() in seen_text:
                 continue
             audio = next((a for a in s.get("audios") or [] if a.get("download_url")), None)
+            if audio:  # il link dell'API risponde 404: si usa quello del sito
+                audio = {**audio, "download_url": f"https://tatoeba.org/audio/download/{audio['id']}"}
             trans = s.get("translations") or []
             if trans and isinstance(trans[0], list):
                 trans = [t for group in trans for t in group]

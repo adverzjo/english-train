@@ -180,7 +180,7 @@ enum TatoebaService {
         return decoded.data.compactMap { sentence in
             // Solo audio che l'autore permette di riusare fuori da Tatoeba.
             guard let audio = sentence.audios.first(where: { $0.downloadURL != nil }),
-                  let link = audio.downloadURL, let audioURL = URL(string: link) else { return nil }
+                  let link = audio.downloadURL, let audioURL = URL(string: TatoebaAudio.fixed(link)) else { return nil }
             let italian = sentence.translations.first { $0.lang == "ita" }?.text ?? sentence.translations.first?.text ?? ""
             let author = audio.author ?? "utente di Tatoeba"
             let licence = audio.licence.map { " · \($0)" } ?? ""

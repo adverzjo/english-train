@@ -56,7 +56,7 @@ struct ListeningClip: Codable, Identifiable {
     let shadowingLines: [Int]
 
     var cefr: CEFRLevel { CEFRLevel.allCases.first { $0.code == level } ?? .b1 }
-    var url: URL? { URL(string: mediaURL) }
+    var url: URL? { URL(string: TatoebaAudio.fixed(mediaURL)) }
     var sourceName: String {
         switch source {
         case "nasa": "NASA"
@@ -65,7 +65,7 @@ struct ListeningClip: Codable, Identifiable {
         }
     }
     /// Le registrazioni frase per frase (vuoto per i video).
-    var playlist: [String] { transcript.compactMap(\.audio) }
+    var playlist: [String] { transcript.compactMap(\.audio).map(TatoebaAudio.fixed) }
     var isAudioOnly: Bool { !playlist.isEmpty }
 }
 

@@ -3,6 +3,20 @@ import Foundation
 import Observation
 import Speech
 
+/// L'API di Tatoeba fornisce link audio che rispondono "404" (/v1/audio/<id>/file);
+/// lo stesso file si scarica da tatoeba.org/audio/download/<id>.
+enum TatoebaAudio {
+    static func fixed(_ link: String) -> String {
+        guard link.contains("api.tatoeba.org"),
+              let match = link.firstMatch(of: /\/audios?\/(\d+)\/file/) else { return link }
+        return "https://tatoeba.org/audio/download/\(match.1)"
+    }
+
+    static func fixed(_ url: URL) -> URL {
+        URL(string: fixed(url.absoluteString)) ?? url
+    }
+}
+
 /// Riproduce audio di persone reali (Tatoeba, Wikimedia) e la registrazione dell'utente.
 /// I file online vengono prima scaricati: alcuni server non li inviano in un formato che iOS legge in streaming.
 @MainActor
@@ -44,8 +58,9 @@ final class AudioPlayer {
         }
     }
 
-    private func localFile(for url: URL) async throws -> URL {
-        if url.isFileURL { return url }
+    private func localFile(for original: URL) async throws -> URL {
+        if original.isFileURL { return original }
+        let url = TatoebaAudio.fixed(original)
         if let cached = Self.cache[url], FileManager.default.fileExists(atPath: cached.path) { return cached }
         isLoading = true
         defer { isLoading = false }
