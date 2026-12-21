@@ -153,6 +153,7 @@ class Generator:
         self.no_json_mode = set()
         self.no_reasoning_params = set()
         self.calls = 0
+        self.last_model = None
 
     def ask(self, system, user):
         while self.models:
@@ -171,6 +172,7 @@ class Generator:
             try:
                 res = http_json(endpoint, payload, {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
                 self.calls += 1
+                self.last_model = model
                 text = res["choices"][0]["message"].get("content") or ""
                 parsed = parse_json_object(text)
                 if parsed is None:
@@ -447,6 +449,33 @@ Rules: only expressions native speakers really use today; right for the given CE
 no expression from the 'avoid' list; the example must make the meaning clear."""
 
 
+IT_WORDS = {"il", "lo", "la", "che", "di", "per", "non", "è", "una", "un", "del", "della", "con", "sono", "ho",
+            "ha", "mi", "ti", "si", "le", "gli", "nel", "alla", "perché", "quando", "ma", "questo", "anche", "più"}
+EN_WORDS = {"the", "a", "to", "and", "is", "of", "in", "it", "you", "i", "we", "he", "she", "that", "was", "for",
+            "on", "with", "my", "they", "this", "are", "be", "have", "do", "your", "his", "her", "our", "an"}
+
+
+def language_score(text):
+    words = re.findall(r"[a-zàèéìòù']+", text.lower())
+    return sum(w in EN_WORDS for w in words), sum(w in IT_WORDS for w in words)
+
+
+def phrase_quality_ok(item):
+    """Scarta gli errori tipici dei modelli deboli: esempio in italiano, traduzione in inglese, frasi mescolate."""
+    en, it = language_score(item["example"])
+    en_t, it_t = language_score(item["exampleTranslation"])
+    term = item["term"].lower()
+    if en < 1 or it >= en:                       # l'esempio deve essere inglese
+        return False
+    if it_t < 1 or en_t >= it_t:                 # la traduzione deve essere italiana
+        return False
+    if term in item["exampleTranslation"].lower() or term in item["meaning"].lower():
+        return False                             # l'espressione inglese non deve restare nella parte italiana
+    if item["example"].strip().lower() == item["exampleTranslation"].strip().lower():
+        return False
+    return True
+
+
 def phrase_jobs(index):
     done = index.setdefault("phrase_jobs", {})
     for rnd in range(PHRASE_ROUNDS):
@@ -492,6 +521,9 @@ def make_phrases(gen, index, key, kind, level, theme):
         if kind == "phrasal":
             item["verb"] = words[0]
             item["particle"] = " ".join(w for w in words[1:] if w in PARTICLES) or None
+        if not phrase_quality_ok(item):
+            continue
+        item["model"] = gen.last_model
         known[low] = f"{kind}|{level}"
         out.append(item)
     index.setdefault("phrase_jobs", {})[key] = len(out)
@@ -630,7 +662,7 @@ def main():
         manifest["phraseCount"] = {k: sum(1 for v in phrases.values() if v.startswith(k)) for k in ("phrasal", "idiom")}
         manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         manifest.setdefault("withdrawn", [])
-    manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
+        manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
         save(os.path.join(args.out, "manifest.json"), manifest)
         index["rejected"] = sorted(rejected)
         index["tatoeba_sentences"] = sorted(used_sentences)

@@ -12,6 +12,8 @@ final class LessonStore {
     private(set) var culture: [CultureLesson] = []
     private(set) var phrases: [PhraseItem] = []
     private(set) var phraseDoneIDs: [String]
+    /// Phrasal verbs e modi di dire ritirati perché scritti male: vanno tolti anche dal ripasso.
+    private(set) var withdrawnPhraseTerms: Set<String> = []
     private(set) var cultureDoneIDs: [String]
     private(set) var isRefreshing = false
     /// In ordine di completamento.
@@ -250,8 +252,9 @@ final class LessonStore {
                 cultureAll += lessons
             }
         }
+        let withdrawnIDs = Set(defaults.stringArray(forKey: "lessons.withdrawn") ?? [])
         var seenCulture = Set<String>()
-        culture = cultureAll.filter { seenCulture.insert($0.id).inserted }
+        culture = cultureAll.filter { seenCulture.insert($0.id).inserted && !withdrawnIDs.contains($0.id) }
         var phraseAll: [PhraseItem] = []
         for file in sorted where file.lastPathComponent.hasPrefix("phrases_") {
             if let data = try? Data(contentsOf: file),
@@ -260,7 +263,8 @@ final class LessonStore {
             }
         }
         var seenPhrase = Set<String>()
-        phrases = phraseAll.filter { seenPhrase.insert($0.id).inserted }
+        phrases = phraseAll.filter { seenPhrase.insert($0.id).inserted && !withdrawnIDs.contains($0.id) }
+        withdrawnPhraseTerms = Set(phraseAll.filter { withdrawnIDs.contains($0.id) }.map { $0.term.lowercased() })
         // I nomi contengono la data: in ordine di nome le lezioni arrivano dalla più vecchia.
         for file in sorted where !file.lastPathComponent.hasPrefix("culture_") && !file.lastPathComponent.hasPrefix("phrases_") {
             if let data = try? Data(contentsOf: file),

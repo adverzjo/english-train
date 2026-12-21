@@ -57,6 +57,7 @@ struct RootView: View {
         }
         .task(id: profiles.first?.level) {
             if let level = profiles.first?.level { await LessonStore.shared.refresh(level: level) }
+            removeWithdrawnPhrases()
         }
         .onChange(of: notifications.pendingAction) { _, action in
             handle(action)
@@ -70,6 +71,15 @@ struct RootView: View {
     }
 
     /// Risponde alle azioni rapide della notifica.
+    /// Toglie dal ripasso i phrasal verbs e modi di dire ritirati perché scritti male.
+    private func removeWithdrawnPhrases() {
+        let terms = LessonStore.shared.withdrawnPhraseTerms
+        guard !terms.isEmpty else { return }
+        for word in words where word.kindRaw != "word" && terms.contains(word.term.lowercased()) {
+            context.delete(word)
+        }
+    }
+
     private func handle(_ pending: NotificationManager.PendingAction?) {
         guard let pending, let profile = profiles.first, profile.placementDone else { return }
         notifications.pendingAction = nil
