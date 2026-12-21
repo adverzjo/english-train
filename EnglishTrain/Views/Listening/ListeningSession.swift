@@ -133,7 +133,7 @@ struct MediaPlayerView: UIViewRepresentable {
         var queue = [];
         v.src = \(source);
         if (list.length) { document.documentElement.className = 'audio'; v.controls = false; }
-        else if (/\.(mp3|m4a)(\?|$)/i.test(v.src)) { document.documentElement.className = 'audio'; }
+        else if (/\\.(mp3|m4a)(\\?|$)/i.test(v.src)) { document.documentElement.className = 'audio'; }
         v.addEventListener('ended', function () {
           if (queue.length) { v.src = queue.shift(); v.play(); }
         });
