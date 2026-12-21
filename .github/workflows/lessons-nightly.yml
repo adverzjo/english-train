@@ -45,7 +45,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install wordfreq
-        run: pip install wordfreq
+        run: pip install wordfreq imageio-ffmpeg
 
       - name: Fetch new videos and podcasts
         env:

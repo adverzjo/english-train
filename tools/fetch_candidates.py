@@ -447,7 +447,12 @@ def whisper_segment(audio_url, start, seconds, key):
     import subprocess, tempfile, os
     with tempfile.TemporaryDirectory() as tmp:
         clip = os.path.join(tmp, "clip.mp3")
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", str(start), "-t", str(seconds), "-i", audio_url,
+        try:  # ffmpeg incluso nel pacchetto pip imageio-ffmpeg (sui server di GitHub non c'è)
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except ImportError:
+            ffmpeg = "ffmpeg"
+        subprocess.run([ffmpeg, "-loglevel", "error", "-ss", str(start), "-t", str(seconds), "-i", audio_url,
                         "-ac", "1", "-ar", "16000", "-b:a", "32k", clip], check=True, timeout=180)
         boundary = "----englishtrain" + str(int(time.time() * 1000))
         fields = [("model", "whisper-large-v3"), ("response_format", "verbose_json"), ("language", "en"),
@@ -505,14 +510,14 @@ def oxford_candidates(seen, budget, offset):
             if not enclosure or not guid or duration < 300:
                 continue
             ident = guid.group(1)
-            if f"oxford:{ident}" in seen:
+            if f"oxford2:{ident}" in seen:
                 continue
-            seen.add(f"oxford:{ident}")
             stats["episodi"] += 1
             start = int(duration * 0.3)  # dopo le presentazioni, nel vivo della conversazione
             try:
                 segments = whisper_segment(enclosure.group(1), start, 160, key)
                 transcribed += 1
+                seen.add(f"oxford2:{ident}")
             except urllib.error.HTTPError as e:
                 print(f"Whisper: errore {e.code} {e.read()[:200]!r}", file=sys.stderr)
                 if e.code == 429:
@@ -521,6 +526,11 @@ def oxford_candidates(seen, budget, offset):
                 continue
             except Exception as e:
                 print(f"Oxford audio {ident}: {e}", file=sys.stderr)
+                errors = stats.get("errori", 0) + 1
+                stats["errori"] = errors
+                if errors >= 5:  # qualcosa non va (ffmpeg, rete): non ha senso continuare
+                    print(f"Oxford: troppi errori, mi fermo. {stats}")
+                    return results
                 continue
             good = [s for s in segments if s.get("avg_logprob", -1) > -0.7 and s.get("no_speech_prob", 1) < 0.5]
             if len(good) < max(6, len(segments) * 0.8):
