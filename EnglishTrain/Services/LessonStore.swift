@@ -178,6 +178,8 @@ final class LessonStore {
 
     // MARK: Scaricamento dal repo
 
+    private struct WithdrawnList: Decodable { let ids: [String] }
+
     private struct Manifest: Decodable {
         let files: [String: [String]]
         let culture: [String: [String]]?
@@ -196,7 +198,12 @@ final class LessonStore {
         guard let (data, _) = try? await URLSession.shared.data(for: request),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return }
 
-        let withdrawn = manifest.withdrawn ?? []
+        // Le voci ritirate stanno nel manifest e in withdrawn.json (che il generatore non tocca).
+        var withdrawnRequest = URLRequest(url: base.appendingPathComponent("withdrawn.json"))
+        withdrawnRequest.cachePolicy = .reloadIgnoringLocalCacheData
+        let extra = (try? await URLSession.shared.data(for: withdrawnRequest))
+            .flatMap { try? JSONDecoder().decode(WithdrawnList.self, from: $0.0) }?.ids ?? []
+        let withdrawn = Array(Set((manifest.withdrawn ?? []) + extra)).sorted()
         if withdrawn != (defaults.stringArray(forKey: "lessons.withdrawn") ?? []) {
             defaults.set(withdrawn, forKey: "lessons.withdrawn")
             reload()
