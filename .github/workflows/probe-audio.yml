@@ -9,10 +9,20 @@ jobs:
     steps:
       - run: |
           UA="Mozilla/5.0 EnglishTrainContentBot"
-          echo "=== FEED"; curl -sL -A "$UA" https://podcasts.ox.ac.uk/feeds/ae5548d8-c4f7-46d3-a814-77deedd5c0ff/audio.xml | head -c 3500; echo
-          echo "=== EPISODE licence area"; curl -sL -A "$UA" https://podcasts.ox.ac.uk/dr-saul-newman-machine-learning-plant-science-and-ageing > ep.html
-          grep -io '[^<>]\{0,200\}\(creative commons\|licen[cs]e\|creativecommons.org[^"]*\|personal use\)[^<>]\{0,200\}' ep.html | head -15
-          echo "=== SERIES PAGE"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk/series" > s.html; grep -o 'href="/series/[^"]*"' s.html | sort -u | head -20; grep -o 'href="[^"]*page=[^"]*"' s.html | head -3
-          echo "=== KEYWORD business"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk/keywords/business" > k.html; grep -o 'href="/[a-z0-9-]*"' k.html | sort -u | head -15
-          echo "=== OPEN EDUCATION"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open" > o.html; grep -o 'href="/[^"]*"' o.html | sort -u | head -30
-          echo "=== VIDEO episode search"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk/search?search_api_fulltext=technology" | grep -o 'href="/[a-z0-9-]*"' | sort -u | head -20
+          curl -sL -A "$UA" "https://podcasts.ox.ac.uk/open/all" > o.html
+          echo "=== OPEN SERIES"; grep -o 'href="/series/[^"]*"' o.html | sort -u | wc -l; grep -o 'href="/series/[^"]*"' o.html | sort -u | head -40
+          grep -o 'href="[^"]*page=[0-9]*[^"]*"' o.html | sort -u | head -5
+          S=$(grep -o 'href="/series/[^"]*"' o.html | sort -u | sed -n 3p | cut -d'"' -f2)
+          echo "=== SERIES $S"; curl -sL -A "$UA" "https://podcasts.ox.ac.uk$S" > s.html
+          grep -o 'https://podcasts.ox.ac.uk/feeds/[^"]*' s.html | sort -u
+          grep -io '[^<>]\{0,120\}creativecommons[^<>]\{0,120\}' s.html | head -3
+          F=$(grep -o 'https://podcasts.ox.ac.uk/feeds/[^"]*' s.html | sort -u | head -1)
+          echo "=== FEED $F"; curl -sL -A "$UA" "$F" > f.xml
+          python3 - <<'PY'
+          import re
+          x=open('f.xml').read()
+          print("channel copyright:", re.findall(r'<copyright>(.*?)</copyright>', x)[:1])
+          print("cc mentions:", re.findall(r'[^<>"]{0,60}creativecommons[^<>"]{0,80}', x)[:3])
+          items=re.findall(r'<item>(.*?)</item>', x, re.S); print("items", len(items))
+          if items: print(items[0][:2500])
+          PY
