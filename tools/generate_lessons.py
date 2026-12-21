@@ -449,10 +449,16 @@ Rules: only expressions native speakers really use today; right for the given CE
 no expression from the 'avoid' list; the example must make the meaning clear."""
 
 
-IT_WORDS = {"il", "lo", "la", "che", "di", "per", "non", "è", "una", "un", "del", "della", "con", "sono", "ho",
-            "ha", "mi", "ti", "si", "le", "gli", "nel", "alla", "perché", "quando", "ma", "questo", "anche", "più"}
-EN_WORDS = {"the", "a", "to", "and", "is", "of", "in", "it", "you", "i", "we", "he", "she", "that", "was", "for",
-            "on", "with", "my", "they", "this", "are", "be", "have", "do", "your", "his", "her", "our", "an"}
+IT_WORDS = set("""il lo la gli le un una uno di da con su per tra fra e ed o ma che chi cui non è sono era
+ho hai ha abbiamo avete hanno mi ti si ci vi del dello della dei degli delle al allo alla ai agli alle dal dalla dai
+nel nella nei nelle sul sulla sui questo questa questi queste quello quella quelli mio mia miei tuo tua suo sua suoi
+nostro nostra nostri nostre vostro loro anche più molto come quando perché se dove già ancora sempre mai poi dopo
+prima ogni tutto tutti tutte dobbiamo devo deve devi voglio vuole vuoi posso può puoi fare fatto essere stato stata
+siamo sei hanno ieri oggi domani bene male cosa niente qualcosa nessuno lui lei noi voi io tu""".split())
+EN_WORDS = set("""the an to and or but is are was were be been am you he she it we they me him her us them my your his
+its our their this that these those of on at for with from by about as if when what who how why not do does did
+have has had will would can could should there here so just very all some any don't i'm it's we're they're""".split())
+EN_WORDS.add("i")
 
 
 def language_score(text):
@@ -462,10 +468,12 @@ def language_score(text):
 
 def phrase_quality_ok(item):
     """Scarta gli errori tipici dei modelli deboli: esempio in italiano, traduzione in inglese, frasi mescolate."""
-    en, it = language_score(item["example"])
+    # L'esempio, tolta l'espressione, deve essere inglese: almeno una parola inglese comune e nessuna italiana.
+    rest = item["example"].lower().replace(item.get("answer", "").lower(), " ")
+    en, it = language_score(rest)
     en_t, it_t = language_score(item["exampleTranslation"])
     term = item["term"].lower()
-    if en < 1 or it >= en:                       # l'esempio deve essere inglese
+    if en < 1 or it > 0:
         return False
     if it_t < 1 or en_t >= it_t:                 # la traduzione deve essere italiana
         return False
