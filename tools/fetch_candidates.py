@@ -536,7 +536,7 @@ def oxford_candidates(seen, budget, offset):
             if len(good) < max(6, len(segments) * 0.8):
                 stats["scartati_qualità"] += 1
                 continue
-            cues = [(start + float(s["start"]), start + float(s["end"]), s["text"].strip()) for s in good if s["text"].strip()]
+            cues = split_segments(good, start)
             safe_id = re.sub(r"[^A-Za-z0-9]+", "-", ident)[-60:]
             results += build_candidates(
                 "oxford", safe_id, title or channel_title, f"{channel_title} · University of Oxford",
@@ -544,6 +544,25 @@ def oxford_candidates(seen, budget, offset):
             time.sleep(3)
     print(f"Oxford: {stats}, spezzoni {len(results)}")
     return results
+
+
+def split_segments(segments, offset):
+    """Un segmento di Whisper può contenere più frasi: divido il suo tempo in proporzione alle parole,
+    così ogni frase ha il suo inizio e la sua fine (niente frasi sovrapposte)."""
+    cues = []
+    for seg in segments:
+        text = seg["text"].strip()
+        if not text:
+            continue
+        a, b = offset + float(seg["start"]), offset + float(seg["end"])
+        parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+", text) if p.strip()]
+        total = sum(len(p.split()) for p in parts) or 1
+        t = a
+        for p in parts:
+            d = (b - a) * len(p.split()) / total
+            cues.append((round(t, 2), round(t + d, 2), p))
+            t += d
+    return cues
 
 
 def html_unescape(text):
