@@ -53,7 +53,7 @@ struct ListeningClip: Codable, Identifiable {
     let questions: [Question]
     let transcript: [Line]
     let clozeLines: [Int]
-    let shadowingLines: [Int]
+    var shadowingLines: [Int]
 
     var cefr: CEFRLevel { CEFRLevel.allCases.first { $0.code == level } ?? .b1 }
     var url: URL? { URL(string: TatoebaAudio.fixed(mediaURL)) }
@@ -468,7 +468,7 @@ struct ListeningSessionView: View {
 }
 
 /// Fase 5: ripeti 2–3 frasi dello stesso spezzone.
-private struct ClipShadowingView: View {
+struct ClipShadowingView: View {
     let clip: ListeningClip
     let rate: Double
     let play: (Double, Double) -> Void

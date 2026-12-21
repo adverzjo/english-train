@@ -106,7 +106,8 @@ enum TatoebaService {
         let downloadURL: String?
 
         enum CodingKeys: String, CodingKey {
-            case author, licence
+            case author
+            case licence = "license"
             case downloadURL = "download_url"
         }
     }
@@ -178,8 +179,8 @@ enum TatoebaService {
               let decoded = try? JSONDecoder().decode(Response.self, from: response.0) else { return [] }
 
         return decoded.data.compactMap { sentence in
-            // Solo audio che l'autore permette di riusare fuori da Tatoeba.
-            guard let audio = sentence.audios.first(where: { $0.downloadURL != nil }),
+            // Solo audio riusabile anche in un'app commerciale: niente licenze NC (non commerciale) o ND.
+            guard let audio = sentence.audios.first(where: { $0.downloadURL != nil && TatoebaAudio.isCommercialOK($0.licence) }),
                   let link = audio.downloadURL, let audioURL = URL(string: TatoebaAudio.fixed(link)) else { return nil }
             let italian = sentence.translations.first { $0.lang == "ita" }?.text ?? sentence.translations.first?.text ?? ""
             let author = audio.author ?? "utente di Tatoeba"

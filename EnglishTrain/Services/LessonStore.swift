@@ -58,6 +58,14 @@ final class LessonStore {
         clips.filter { $0.cefr == level && !completedIDs.contains($0.id) && (theme == nil || $0.theme == theme) }.count
     }
 
+    /// Un video già ascoltato (il più recente), per lo shadowing e "Completa il testo" sulle stesse frasi.
+    /// Se non ne hai ancora fatto nessuno, quello del giorno.
+    func practiceClip(level: CEFRLevel) -> ListeningClip? {
+        if let heard = completed.first(where: { !$0.isAudioOnly }) { return heard }
+        if let today = today(level: level), !today.isAudioOnly { return today }
+        return clips.filter { !$0.isAudioOnly }.min { abs($0.cefr.rawValue - level.rawValue) < abs($1.cefr.rawValue - level.rawValue) }
+    }
+
     /// Le lezioni già fatte, dalla più recente: per il ripasso.
     var completed: [ListeningClip] {
         completedIDs.reversed().compactMap { clip(id: $0) }
@@ -172,6 +180,7 @@ final class LessonStore {
         let files: [String: [String]]
         let culture: [String: [String]]?
         let phrases: [String: [String]]?
+        let withdrawn: [String]?
     }
 
     /// Scarica i file nuovi del tuo livello e di quelli vicini. I file non cambiano mai: ognuno si scarica una volta.
@@ -185,6 +194,11 @@ final class LessonStore {
         guard let (data, _) = try? await URLSession.shared.data(for: request),
               let manifest = try? JSONDecoder().decode(Manifest.self, from: data) else { return }
 
+        let withdrawn = manifest.withdrawn ?? []
+        if withdrawn != (defaults.stringArray(forKey: "lessons.withdrawn") ?? []) {
+            defaults.set(withdrawn, forKey: "lessons.withdrawn")
+            reload()
+        }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let wanted = CEFRLevel.allCases.filter { abs($0.rawValue - level.rawValue) <= 1 }.map(\.code)
         var changed = false
@@ -258,6 +272,8 @@ final class LessonStore {
         var latest: [String: ListeningClip] = [:]
         for clip in all { latest[clip.id] = clip }
         var seen = Set<String>()
-        clips = all.compactMap { seen.insert($0.id).inserted ? latest[$0.id] : nil }
+        // Le lezioni ritirate (per esempio per la licenza dell'audio) spariscono, anche se già scaricate.
+        let withdrawn = Set(defaults.stringArray(forKey: "lessons.withdrawn") ?? [])
+        clips = all.compactMap { seen.insert($0.id).inserted && !withdrawn.contains($0.id) ? latest[$0.id] : nil }
     }
 }

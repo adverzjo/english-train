@@ -500,13 +500,23 @@ def make_phrases(gen, index, key, kind, level, theme):
 
 # ---------- Tatoeba ----------
 
+def commercial_ok(license):
+    lic = str(license or "").upper()
+    return bool(lic) and "NC" not in lic and "ND" not in lic
+
+
+TATOEBA_MISSES = {"count": 0}
+
+
 def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
+    if TATOEBA_MISSES["count"] >= 3:  # con le licenze libere ci sono pochissime frasi: non insisto
+        return None
     words = TATOEBA_WORDS[level]
     for _ in range(attempts):
         theme = rnd.choice(list(TATOEBA_TOPICS))
         topic = rnd.choice(TATOEBA_TOPICS[theme])
         params = {"lang": "eng", "has_audio": "yes", "word_count": words, "trans:lang": "ita",
-                  "showtrans:lang": "ita", "include": "audios", "sort": "random", "limit": 20, "q": topic}
+                  "showtrans:lang": "ita", "include": "audios", "sort": "random", "limit": 100, "q": topic}
         try:
             data = http_json("https://api.tatoeba.org/v1/sentences?" + urllib.parse.urlencode(params))
         except Exception as e:
@@ -518,7 +528,8 @@ def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
             sid = s.get("id")
             if sid in used_sentences or s["text"].lower() in seen_text:
                 continue
-            audio = next((a for a in s.get("audios") or [] if a.get("download_url")), None)
+            # Solo audio riusabile anche in un'app commerciale (niente NC / ND: esclude le voci di CK).
+            audio = next((a for a in s.get("audios") or [] if a.get("download_url") and commercial_ok(a.get("license"))), None)
             if audio:  # il link dell'API risponde 404: si usa quello del sito
                 audio = {**audio, "download_url": f"https://tatoeba.org/audio/download/{audio['id']}"}
             trans = s.get("translations") or []
@@ -545,6 +556,7 @@ def tatoeba_candidate(level, used_sentences, rnd, attempts=6):
                 "estimated_level": level, "sentences": lines,
             }
         time.sleep(1)
+    TATOEBA_MISSES["count"] += 1
     return None
 
 
@@ -617,7 +629,8 @@ def main():
         phrases = index.get("phrases", {})
         manifest["phraseCount"] = {k: sum(1 for v in phrases.values() if v.startswith(k)) for k in ("phrasal", "idiom")}
         manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
-        manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
+        manifest.setdefault("withdrawn", [])
+    manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}
         save(os.path.join(args.out, "manifest.json"), manifest)
         index["rejected"] = sorted(rejected)
         index["tatoeba_sentences"] = sorted(used_sentences)

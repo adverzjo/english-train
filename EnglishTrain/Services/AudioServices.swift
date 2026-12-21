@@ -15,6 +15,12 @@ enum TatoebaAudio {
     static func fixed(_ url: URL) -> URL {
         URL(string: fixed(url.absoluteString)) ?? url
     }
+
+    /// Licenze che permettono anche l'uso commerciale (niente NC né ND).
+    static func isCommercialOK(_ license: String?) -> Bool {
+        guard let license = license?.uppercased(), !license.isEmpty else { return false }
+        return !license.contains("NC") && !license.contains("ND")
+    }
 }
 
 /// Riproduce audio di persone reali (Tatoeba, Wikimedia) e la registrazione dell'utente.

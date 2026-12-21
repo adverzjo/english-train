@@ -132,9 +132,14 @@ struct MainTabs: View {
             case .listening(let id):
                 ListeningSessionView(profile: profile, clipID: id)
             case .shadowing:
-                ShadowingView(profile: profile)
+                DailyShadowingView(profile: profile)
             case .cloze:
-                ClozeView(profile: profile, source: .tatoeba)
+                // Le frasi di un video già ascoltato; senza video, frasi di Tatoeba con audio a licenza libera.
+                if let clip = LessonStore.shared.practiceClip(level: profile.level) {
+                    ClozeView(profile: profile, source: .clip(clip))
+                } else {
+                    ClozeView(profile: profile, source: .tatoeba)
+                }
             case .culture(let id):
                 CultureView(profile: profile, lessonID: id)
             case .phrase(let kind, let id):
