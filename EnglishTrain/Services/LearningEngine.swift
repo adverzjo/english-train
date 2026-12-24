@@ -55,7 +55,19 @@ enum WordOfDay {
         return words.sorted { $0.term < $1.term }
     }
 
+    /// La parola del giorno: prima il vocabolario scaricato (mai ripetuto), poi le parole d'esempio dell'app.
+    @MainActor
     static func word(for date: Date, words: [Word], level: CEFRLevel) -> Word? {
+        let calendar = Calendar.current
+        let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: .now),
+                                             to: calendar.startOfDay(for: date)).day ?? 0
+        if offset >= 0 {
+            let items = LessonStore.shared.wordsOfDay(level: level, days: offset + 1)
+            if items.count > offset,
+               let found = words.first(where: { $0.term.lowercased() == items[offset].term.lowercased() }) {
+                return found
+            }
+        }
         let list = candidates(words, level: level)
         guard !list.isEmpty else { return nil }
         let day = Calendar.current.ordinality(of: .day, in: .era, for: date) ?? 0
@@ -63,6 +75,7 @@ enum WordOfDay {
     }
 
     /// Le parole dei prossimi giorni, da programmare come notifiche (indice = giorni da oggi).
+    @MainActor
     static func upcoming(days: Int, words: [Word], level: CEFRLevel) -> [Word] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)

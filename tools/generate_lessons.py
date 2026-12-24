@@ -487,7 +487,7 @@ def phrase_quality_ok(item):
 def phrase_jobs(index):
     done = index.setdefault("phrase_jobs", {})
     for rnd in range(PHRASE_ROUNDS):
-        for kind in ("phrasal", "idiom"):
+        for kind in ("word", "phrasal", "idiom"):
             for level in PHRASE_LEVELS:
                 for theme in PHRASE_THEMES:
                     key = f"{rnd}|{kind}|{level}|{theme}"
@@ -498,7 +498,9 @@ def phrase_jobs(index):
 def make_phrases(gen, index, key, kind, level, theme):
     known = index.setdefault("phrases", {})
     same = [t for t, v in known.items() if v == f"{kind}|{level}"]
-    what = "phrasal verbs" if kind == "phrasal" else "idioms and common fixed expressions"
+    what = {"phrasal": "phrasal verbs", "idiom": "idioms and common fixed expressions",
+            "word": "useful single words (nouns, verbs, adjectives, adverbs) — no phrasal verbs, no idioms; "
+                    "add the key \"pos\" with the part of speech in English"}[kind]
     user = (f"Give 10 {what}.\nLevel: {level}\nTheme: {PHRASE_THEMES[theme]}\n"
             f"Avoid: {', '.join(same[-150:]) or 'none'}")
     raw = gen.ask(PHRASE_SYSTEM, user)
@@ -508,7 +510,7 @@ def make_phrases(gen, index, key, kind, level, theme):
         if not isinstance(it, dict):
             continue
         f = {k: str(it.get(k, "") or "").strip() for k in ("term", "meaning", "literal", "example", "answer",
-                                                           "exampleTranslation", "note")}
+                                                           "exampleTranslation", "note", "pos")}
         term = re.sub(r"\s+", " ", f["term"]).strip(" .")
         if term and not term.startswith("I "):
             term = term[0].lower() + term[1:]
@@ -520,12 +522,17 @@ def make_phrases(gen, index, key, kind, level, theme):
         words = low.split()
         if kind == "phrasal" and (len(words) < 2 or len(words) > 4 or not any(w in PARTICLES for w in words[1:])):
             continue
+        if kind == "word" and len(words) != 1:
+            continue
         i = f["example"].lower().index(f["answer"].lower())
         gapped = f["example"][:i] + "___" + f["example"][i + len(f["answer"]):]
         item = {"id": "ph-" + hashlib.sha1(low.encode()).hexdigest()[:10], "kind": kind, "term": term,
                 "level": level, "theme": theme, "meaning": f["meaning"], "literal": f["literal"] or None,
                 "example": f["example"], "gapped": gapped, "answer": f["example"][i:i + len(f["answer"])],
                 "exampleTranslation": f["exampleTranslation"], "note": f["note"] or None}
+        if kind == "word":
+            item["literal"] = None
+            item["pos"] = f["pos"].lower() or None
         if kind == "phrasal":
             item["verb"] = words[0]
             item["particle"] = " ".join(w for w in words[1:] if w in PARTICLES) or None
@@ -667,7 +674,7 @@ def main():
                 manifest.setdefault("phrases", {}).setdefault(lv, []).append(rel)
             items.clear()
         phrases = index.get("phrases", {})
-        manifest["phraseCount"] = {k: sum(1 for v in phrases.values() if v.startswith(k)) for k in ("phrasal", "idiom")}
+        manifest["phraseCount"] = {k: sum(1 for v in phrases.values() if v.startswith(k)) for k in ("word", "phrasal", "idiom")}
         manifest["updated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         manifest.setdefault("withdrawn", [])
         manifest["counts"] = {lv: sum(1 for v in index["done"].values() if v == lv) for lv in LEVELS}

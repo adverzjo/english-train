@@ -17,10 +17,18 @@ struct PhraseItem: Codable, Identifiable, Hashable {
     let note: String?
     let verb: String?
     let particle: String?
+    /// Solo per le parole: categoria grammaticale (noun, verb, adjective…).
+    let pos: String?
 
     var cefr: CEFRLevel { CEFRLevel.allCases.first { $0.code == level } ?? .b1 }
     var isPhrasal: Bool { kind == "phrasal" }
-    var kindName: String { isPhrasal ? "Phrasal verb" : "Modo di dire" }
+    var kindName: String {
+        switch kind {
+        case "phrasal": "Phrasal verb"
+        case "word": "Parola"
+        default: "Modo di dire"
+        }
+    }
 }
 
 /// Impara un phrasal verb o un modo di dire, poi 3 esercizi. Alla fine entra nel ripasso a intervalli.

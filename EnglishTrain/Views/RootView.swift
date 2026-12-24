@@ -58,6 +58,8 @@ struct RootView: View {
         .task(id: profiles.first?.level) {
             if let level = profiles.first?.level { await LessonStore.shared.refresh(level: level) }
             removeWithdrawnPhrases()
+            syncWordsOfDay()
+            await refreshNotifications()
         }
         .onChange(of: notifications.pendingAction) { _, action in
             handle(action)
@@ -71,6 +73,21 @@ struct RootView: View {
     }
 
     /// Risponde alle azioni rapide della notifica.
+    /// Aggiunge al vocabolario le parole del giorno delle prossime due settimane (scaricate dal repo),
+    /// così la parola del giorno, i suoi esercizi e le notifiche le trovano.
+    private func syncWordsOfDay() {
+        guard let level = profiles.first?.level else { return }
+        let known = Set(words.map { $0.term.lowercased() })
+        for item in LessonStore.shared.wordsOfDay(level: level, days: 14) where !known.contains(item.term.lowercased()) {
+            let word = Word(term: item.term, phonetic: "", partOfSpeech: item.pos ?? "word", meaning: item.meaning,
+                            example: item.example, exampleTranslation: item.exampleTranslation, level: item.cefr)
+            word.gapped = item.gapped
+            word.answerForm = item.answer
+            word.note = item.note
+            context.insert(word)
+        }
+    }
+
     /// Toglie dal ripasso i phrasal verbs e modi di dire ritirati perché scritti male.
     private func removeWithdrawnPhrases() {
         let terms = LessonStore.shared.withdrawnPhraseTerms

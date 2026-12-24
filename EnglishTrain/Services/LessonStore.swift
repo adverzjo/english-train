@@ -131,6 +131,33 @@ final class LessonStore {
         return Self.nearest(fresh, level: level) { $0.cefr }
     }
 
+    // MARK: Vocabolario: la parola del giorno
+
+    /// Le parole del giorno da oggi per `days` giorni. Ogni parola viene assegnata a un giorno una volta sola
+    /// e non torna più come parola del giorno (resta nel ripasso).
+    func wordsOfDay(level: CEFRLevel, days: Int, from date: Date = .now) -> [PhraseItem] {
+        var assigned = Set(defaults.stringArray(forKey: "words.assigned") ?? [])
+        let calendar = Calendar.current
+        var result: [PhraseItem] = []
+        var changed = false
+        for offset in 0..<days {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: date) else { continue }
+            let key = "words.day.\(level.code).\(Self.dayStamp(day))"
+            if let id = defaults.string(forKey: key), let item = phrase(id: id) {
+                result.append(item)
+                continue
+            }
+            let fresh = phrases.filter { $0.kind == "word" && !assigned.contains($0.id) }
+            guard let item = Self.nearest(fresh, level: level, cefr: { $0.cefr }) else { break }
+            defaults.set(item.id, forKey: key)
+            assigned.insert(item.id)
+            changed = true
+            result.append(item)
+        }
+        if changed { defaults.set(Array(assigned), forKey: "words.assigned") }
+        return result
+    }
+
     // MARK: Phrasal verbs e modi di dire
 
     func phrase(id: String) -> PhraseItem? { phrases.first { $0.id == id } }
